@@ -79,8 +79,7 @@ export function mapOrder(order) {
     whatsappStatus:
       whatsappStatusLabels[String(order.whatsappStatus || "NOT_SENT").toUpperCase()] ||
       String(order.whatsappStatus),
-    createdBy: order.createdBy?.name || "Local OMS",
-    createdById: order.createdById,
+    createdBy: "Guest order",
     notes: order.notes || "",
     items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
       id: item.id,

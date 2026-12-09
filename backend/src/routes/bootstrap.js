@@ -10,7 +10,6 @@ router.get("/", async (_request, response) => {
     prisma.order.findMany({
       include: {
         shop: true,
-        createdBy: { select: { id: true, name: true, email: true, role: true } },
       },
       orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
     }),

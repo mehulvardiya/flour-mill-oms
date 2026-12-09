@@ -420,7 +420,6 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
         notes: notes.trim(),
         status: isAdmin ? status : order?.status || "Pending",
         whatsappStatus: order?.whatsappStatus || "Not sent",
-        createdBy: order?.createdBy || "Local OMS",
         items: items.map((item) => {
           const variant = variants.find((entry) => entry.id === item.variantId);
           const product = products.find((entry) =>

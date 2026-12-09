@@ -61,7 +61,7 @@ Stop it when needed with `& (Join-Path $pgBin 'pg_ctl.exe') -D $dataDir stop -m 
 
 Prisma uses PostgreSQL and creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. The migration retains the latest WhatsApp status on each order. Older WhatsApp log entries and activity-log records are not retained by the consolidation migration.
 
-The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. Orders use a local service identity with a randomly generated, unusable password hash.
+The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. Only administrator accounts are stored in the `User` table, and orders have no relation to users.
 
 ## REST API
 
@@ -75,13 +75,13 @@ All `/api` endpoints require `Authorization: Bearer <OMS_API_KEY>`. The Next.js 
 | `/api/bootstrap` | `GET` | Load shops, products, and complete order history for the UI |
 | `/api/shops` | `GET`, `POST`, `PATCH` | List/search shops, add a shop, and update active status |
 | `/api/products` | `GET`, `POST`, `PATCH` | List/search products, add packaging options, and update active status |
-| `/api/users` | `GET`, `POST` | List safe user fields and create a user |
+| `/api/users` | `GET`, `POST` | List safe administrator fields and create an administrator |
 | `/api/orders` | `GET`, `POST` | View orders with optional filters and insert an order |
 | `/api/orders/:id` | `PATCH`, `DELETE` | Update or delete an order |
 | `/api/orders/:id/whatsapp` | `PATCH` | Save the click-to-WhatsApp status |
 | `/health` | `GET` | Check API and database readiness |
 
-List endpoints accept `limit` (1-100) and `offset`. Shops and products accept `search`; orders accept `shopId`, `from`, and `to`. Order creation requires existing `shopId` and product variant UUIDs returned from `/api/products`; `createdById` is optional and defaults to the local service identity.
+List endpoints accept `limit` (1-100) and `offset`. Shops and products accept `search`; orders accept `shopId`, `from`, and `to`. Order creation requires existing `shopId` and product variant UUIDs returned from `/api/products`; order entry does not require a user account.
 
 Example requests from a trusted local terminal:
 

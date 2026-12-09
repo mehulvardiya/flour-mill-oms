@@ -49,7 +49,7 @@ export const userInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
   password: z.string().min(12).max(128),
-  role: z.enum(["ADMIN", "USER"]).default("USER"),
+  role: z.literal("ADMIN").default("ADMIN"),
 });
 
 export const loginInputSchema = z.object({
@@ -59,7 +59,6 @@ export const loginInputSchema = z.object({
 
 export const orderInputSchema = z.object({
   shopId: z.string().uuid(),
-  createdById: z.string().uuid().optional(),
   orderDate: z.coerce.date(),
   notes: z.string().trim().max(1000).optional(),
   status: z.enum(["PENDING", "CONFIRMED", "FULFILLED", "CANCELLED"]).optional(),

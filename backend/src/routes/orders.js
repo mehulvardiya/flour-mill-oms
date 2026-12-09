@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { parsePagination, validationError } from "../lib/api.js";
-import { getLocalSystemUser } from "../lib/system-user.js";
 import { prisma } from "../lib/prisma.js";
 import {
   orderInputSchema,
@@ -73,7 +72,6 @@ async function createOrderItems(requestedItems, allowInactive) {
 function orderInclude() {
   return {
     shop: true,
-    createdBy: { select: { id: true, name: true, email: true, role: true } },
   };
 }
 
@@ -123,17 +121,9 @@ router.post("/", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const input = result.data;
-  const [shop, user] = await Promise.all([
-    prisma.shop.findUnique({ where: { id: input.shopId } }),
-    input.createdById
-      ? prisma.user.findUnique({ where: { id: input.createdById } })
-      : getLocalSystemUser(),
-  ]);
+  const shop = await prisma.shop.findUnique({ where: { id: input.shopId } });
   if (!shop || !shop.isActive) {
     return response.status(400).json({ error: "Shop not found or inactive." });
-  }
-  if (!user || !user.isActive) {
-    return response.status(400).json({ error: "Creating user not found or inactive." });
   }
 
   const resultItems = await createOrderItems(input.items, false);
@@ -145,7 +135,6 @@ router.post("/", async (request, response) => {
       orderDate: input.orderDate,
       status: input.status || "PENDING",
       notes: input.notes || null,
-      createdById: user.id,
       items: resultItems.items,
       totalWeightGrams: resultItems.totalWeightGrams,
     },
@@ -184,17 +173,9 @@ router.patch("/:id", async (request, response) => {
   const existing = await prisma.order.findUnique({ where: { id: id.data } });
   if (!existing) return response.status(404).json({ error: "Order not found." });
 
-  const [shop, user] = await Promise.all([
-    prisma.shop.findUnique({ where: { id: input.shopId } }),
-    prisma.user.findUnique({
-      where: { id: input.createdById || existing.createdById },
-    }),
-  ]);
+  const shop = await prisma.shop.findUnique({ where: { id: input.shopId } });
   if (!shop || (!shop.isActive && shop.id !== existing.shopId)) {
     return response.status(400).json({ error: "Choose an active shop." });
-  }
-  if (!user || !user.isActive) {
-    return response.status(400).json({ error: "Creating user not found or inactive." });
   }
 
   const resultItems = await createOrderItems(input.items, true);
