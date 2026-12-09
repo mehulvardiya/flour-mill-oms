@@ -27,7 +27,7 @@ Configure `backend/.env` from [`backend/.env.example`](./backend/.env.example). 
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Copy [`frontend/.env.example`](./frontend/.env.example) to `frontend/.env.local`, then set `BACKEND_API_KEY` to the same value as `OMS_API_KEY` in `backend/.env`. Keep this key server-side; do not rename it to a `NEXT_PUBLIC_*` variable.
+Copy [`frontend/.env.example`](./frontend/.env.example) to `frontend/.env.local`, then set `BACKEND_API_KEY` to the same value as `OMS_API_KEY` in `backend/.env`. Set `OMS_SESSION_SECRET` to a separate random secret of at least 32 bytes; generate each secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep both values server-side; do not rename them to `NEXT_PUBLIC_*` variables.
 
 The local PostgreSQL 17 database is already created, migrated, and seeded on this Windows machine. Apply future schema migrations and seed the catalog with:
 
@@ -61,7 +61,7 @@ Stop it when needed with `& (Join-Path $pgBin 'pg_ctl.exe') -D $dataDir stop -m 
 
 Prisma uses PostgreSQL and creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. The migration retains the latest WhatsApp status on each order. Older WhatsApp log entries and activity-log records are not retained by the consolidation migration.
 
-The seed command is intentionally a no-op so it cannot add sample shops or products. Start with empty Shop, Product, and Order tables; add your own records in the application. Orders use a local service identity with a randomly generated, unusable password hash; no default interactive user password is created.
+The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. Orders use a local service identity with a randomly generated, unusable password hash.
 
 ## REST API
 
@@ -69,6 +69,9 @@ All `/api` endpoints require `Authorization: Bearer <OMS_API_KEY>`. The Next.js 
 
 | Endpoint | Methods | Purpose |
 | --- | --- | --- |
+| `/api/auth/login` | `POST` | Verify an active administrator's username and password |
+| `/api/auth/session` | `GET` | Restore the current admin session |
+| `/api/auth/logout` | `POST` | End the current admin session |
 | `/api/bootstrap` | `GET` | Load shops, products, and complete order history for the UI |
 | `/api/shops` | `GET`, `POST`, `PATCH` | List/search shops, add a shop, and update active status |
 | `/api/products` | `GET`, `POST`, `PATCH` | List/search products, add packaging options, and update active status |
@@ -101,4 +104,4 @@ curl -H "Authorization: Bearer $OMS_API_KEY" \
 
 To create an order through the API, read IDs from `/api/shops` and `/api/products`, then send `shopId`, `orderDate`, and `items` containing a `variantId` and positive `quantity` to `POST /api/orders`.
 
-The UI reads and writes shops, products, and orders through PostgreSQL only. Older browser-local snapshots are ignored and are not shown or merged. The role selector is still a local demo rather than server-side user-session authentication, so use this setup only on the local machine.
+The UI reads and writes shops, products, and orders through PostgreSQL only. Older browser-local snapshots are ignored and are not shown or merged. Visitors can view records and place orders without signing in. Admin sign-in checks credentials against an active `ADMIN` user; passwords are stored as scrypt hashes, and admin access is held in an HTTP-only signed cookie for eight hours. Shop/product changes and order deletion require that admin session. Admin logout expires the cookie, clears the browser's site cache, and reloads the app. Keep this setup on the local machine.

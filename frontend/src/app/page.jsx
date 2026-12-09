@@ -252,6 +252,24 @@ function Topbar({
 }
 
 function LoginDialog({ onSignIn, onClose }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await onSignIn({ email, password });
+    } catch (signInError) {
+      setError(signInError.message || "Could not sign in. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#34271c]/45 p-0 backdrop-blur-[3px] sm:items-center sm:p-5"
@@ -284,18 +302,40 @@ function LoginDialog({ onSignIn, onClose }) {
             <X size={18} />
           </button>
         </div>
-        <div className="mt-6">
+        <form className="mt-6 space-y-4" onSubmit={submit}>
+          <label className="form-field">
+            <span>Username</span>
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@example.com"
+              required
+            />
+          </label>
+          <label className="form-field">
+            <span>Password</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+          {error && <p role="alert" className="text-sm font-medium text-[#ad3e45]">{error}</p>}
           <button
-            type="button"
-            onClick={onSignIn}
-            className="button-primary w-full"
+            type="submit"
+            disabled={isSubmitting}
+            className="button-primary w-full disabled:opacity-60"
           >
             <LogIn size={16} />
-            Sign in as Admin
+            {isSubmitting ? "Signing in..." : "Sign in"}
           </button>
-        </div>
+        </form>
         <p className="mt-5 text-xs leading-5 text-[#8b7864]">
-          This local sign-in does not verify a password or use a server account.
+          Sign in with your administrator username and password.
         </p>
       </section>
     </div>
@@ -741,6 +781,7 @@ export default function Home() {
   const [activePage, setActivePage] = useState("overview");
   const [role, setRole] = useState("User");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
@@ -760,7 +801,26 @@ export default function Home() {
   }, [toast]);
 
   useEffect(() => {
+    let active = true;
+    async function restoreAdminSession() {
+      try {
+        const user = await omsRequest("auth/session");
+        if (active && user?.role === "ADMIN") {
+          setRole("Admin");
+          setIsAuthenticated(true);
+        }
+      } catch (error) {
+        if (active) showToast(`Could not restore admin sign-in: ${error.message}`, "error");
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    }
+
+    void restoreAdminSession();
     void loadDatabaseData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function saveOrder(order) {
@@ -917,8 +977,12 @@ export default function Home() {
 
   const pageTitle = NAV_ITEMS.find((item) => item.id === activePage)?.label || "Overview";
 
-  function signIn() {
-    setRole("Admin");
+  async function signIn(credentials) {
+    const user = await omsRequest("auth/login", {
+      method: "POST",
+      body: credentials,
+    });
+    setRole(user.role === "ADMIN" ? "Admin" : "User");
     setIsAuthenticated(true);
     setActivePage("overview");
     setLoginOpen(false);
@@ -928,14 +992,14 @@ export default function Home() {
     setMobileOpen(false);
   }
 
-  function signOut() {
-    setRole("User");
-    setIsAuthenticated(false);
-    setActivePage("overview");
-    setAdminMenuOpen(false);
-    setOrderDialog(null);
-    setSimpleDialog(null);
-    setMobileOpen(false);
+  async function signOut() {
+    try {
+      await omsRequest("auth/logout", { method: "POST" });
+    } catch (error) {
+      showToast(`Could not sign out: ${error.message}`, "error");
+      return;
+    }
+    window.location.reload();
   }
 
   function openOrderEntry() {
@@ -944,7 +1008,7 @@ export default function Home() {
 
   const isAdmin = isAuthenticated && role === "Admin";
 
-  if (demo.connection === "loading") {
+  if (demo.connection === "loading" || !authReady) {
     return (
       <main className="app-shell flex min-h-screen items-center justify-center bg-[#f7f8f6] px-4 py-8 text-[#263129]">
         <section
