@@ -14,6 +14,7 @@ import {
   Plus,
   ShieldCheck,
   Store,
+  Trash2,
   Wheat,
   X,
 } from "lucide-react";
@@ -498,13 +499,23 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
   const [form, setForm] = useState(
     isShop
       ? { name: "", owner: "", phone: "", whatsapp: "", address: "" }
-      : { name: "", label: "", weight: "", unit: "Packet" },
+      : { name: "", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
   );
   const [errors, setErrors] = useState({});
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: "" }));
+  }
+
+  function updateVariant(index, field, value) {
+    setForm((current) => ({
+      ...current,
+      variants: current.variants.map((variant, variantIndex) =>
+        variantIndex === index ? { ...variant, [field]: value } : variant,
+      ),
+    }));
+    setErrors((current) => ({ ...current, variants: "" }));
   }
 
   function submit(event) {
@@ -535,23 +546,39 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
       }
     } else {
       const name = form.name.trim();
-      const label = form.label.trim();
-      const weight = Number(form.weight);
       if (name.length < 2 || name.length > 60) {
         nextErrors.name = "Product name must be between 2 and 60 characters.";
       } else if (products.some((product) => product.name.trim().toLowerCase() === name.toLowerCase())) {
         nextErrors.name = "A product with this name already exists.";
       }
-      if (label.length < 1 || label.length > 30) {
-        nextErrors.label = "Packaging option must be between 1 and 30 characters.";
-      }
-      if (!Number.isFinite(weight) || weight < 0.01 || weight > 1000) {
-        nextErrors.weight = "Weight must be between 0.01 and 1000 kg.";
-      } else if (Math.abs(weight * 100 - Math.round(weight * 100)) > 1e-8) {
-        nextErrors.weight = "Weight can have up to 2 decimal places.";
-      }
-      if (!["Packet", "Bag", "Box"].includes(form.unit)) {
-        nextErrors.unit = "Choose a valid packaging unit.";
+      if (form.variants.length === 0) {
+        nextErrors.variants = "Add at least one packaging option.";
+      } else {
+        const weights = [];
+        form.variants.forEach((variant, index) => {
+          const value = Number(variant.weight);
+          const weightKg = variant.weightUnit === "GM" ? value / 1000 : value;
+          if (
+            !Number.isFinite(value) ||
+            value <= 0 ||
+            !["KG", "GM"].includes(variant.weightUnit) ||
+            weightKg > 1000 ||
+            (variant.weightUnit === "GM" && !Number.isInteger(value)) ||
+            (variant.weightUnit === "KG" &&
+              Math.abs(value * 100 - Math.round(value * 100)) > 1e-8)
+          ) {
+            nextErrors.variants = `Enter a valid weight for packaging option ${index + 1}. Use whole grams or up to 2 decimal places in kilograms (maximum 1000 kg).`;
+          } else if (!["Packet", "Bag", "Box"].includes(variant.unit)) {
+            nextErrors.variants = `Choose a valid unit for packaging option ${index + 1}.`;
+          }
+          weights.push(weightKg);
+        });
+        if (
+          !nextErrors.variants &&
+          new Set(weights.map((weight) => weight.toFixed(6))).size !== weights.length
+        ) {
+          nextErrors.variants = "Each packaging option must have a different weight.";
+        }
       }
     }
     setErrors(nextErrors);
@@ -590,14 +617,83 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
           ) : (
             <>
                 <label className="form-field"><span>Product name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "product-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={60} required placeholder="e.g. Besan" /><FieldError id="product-name-error">{errors.name}</FieldError></label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="form-field"><span>Packaging option <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.label)} aria-describedby={errors.label ? "product-label-error" : undefined} value={form.label} onChange={(event) => update("label", event.target.value)} maxLength={30} required placeholder="e.g. 1 KG" /><FieldError id="product-label-error">{errors.label}</FieldError></label>
-                  <label className="form-field"><span>Weight in kg <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.weight)} aria-describedby={errors.weight ? "product-weight-error" : undefined} type="number" min="0.01" max="1000" step="0.01" value={form.weight} onChange={(event) => update("weight", event.target.value)} required placeholder="1" /><FieldError id="product-weight-error">{errors.weight}</FieldError></label>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#39443b]">Packaging options <span className="text-[#b3462d]">*</span></span>
+                  <button
+                    type="button"
+                    onClick={() => setForm((current) => ({
+                      ...current,
+                      variants: [...current.variants, { weight: "", weightUnit: "KG", unit: "Packet" }],
+                    }))}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#32744d] hover:text-[#20583b]"
+                  >
+                    <Plus size={13} />Add option
+                  </button>
+                </div>
+                {form.variants.map((variant, index) => (
+                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2">
+                    <label className="form-field min-w-0">
+                      <span>Pack weight <span className="text-[#b3462d]">*</span></span>
+                      <input
+                        aria-label={`Weight for packaging option ${index + 1}`}
+                        aria-invalid={Boolean(errors.variants)}
+                        type="number"
+                        min={variant.weightUnit === "GM" ? "1" : "0.01"}
+                        max={variant.weightUnit === "GM" ? "1000000" : "1000"}
+                        step={variant.weightUnit === "GM" ? "1" : "0.01"}
+                        value={variant.weight}
+                        onChange={(event) => updateVariant(index, "weight", event.target.value)}
+                        required
+                        placeholder={variant.weightUnit === "GM" ? "e.g. 500" : "e.g. 5"}
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>Weight unit <span className="text-[#b3462d]">*</span></span>
+                      <select
+                        aria-label={`Weight unit for packaging option ${index + 1}`}
+                        aria-invalid={Boolean(errors.variants)}
+                        value={variant.weightUnit}
+                        onChange={(event) => updateVariant(index, "weightUnit", event.target.value)}
+                        required
+                      >
+                        <option value="KG">KG</option>
+                        <option value="GM">GM</option>
+                      </select>
+                    </label>
+                    <div className="form-field">
+                      <span>Unit <span className="text-[#b3462d]">*</span></span>
+                      <div className="flex items-center gap-1">
+                        <select
+                          aria-label={`Package unit for option ${index + 1}`}
+                          aria-invalid={Boolean(errors.variants)}
+                          value={variant.unit}
+                          onChange={(event) => updateVariant(index, "unit", event.target.value)}
+                          required
+                        >
+                          <option>Packet</option>
+                          <option>Bag</option>
+                          <option>Box</option>
+                        </select>
+                        <button
+                          type="button"
+                          aria-label={`Remove packaging option ${index + 1}`}
+                          disabled={form.variants.length === 1}
+                          onClick={() => setForm((current) => ({
+                            ...current,
+                            variants: current.variants.filter((_, variantIndex) => variantIndex !== index),
+                          }))}
+                          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#a17878] hover:bg-[#fbefef] disabled:opacity-30"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <FieldError>{errors.variants}</FieldError>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="form-field"><span>Unit <span className="text-[#b3462d]">*</span></span><select aria-invalid={Boolean(errors.unit)} aria-describedby={errors.unit ? "product-unit-error" : undefined} value={form.unit} onChange={(event) => update("unit", event.target.value)} required><option>Packet</option><option>Bag</option><option>Box</option></select><FieldError id="product-unit-error">{errors.unit}</FieldError></label>
-              </div>
-              <p className="text-[10px] leading-4 text-[#89928a]">Add one packaging option now; more variants can be configured later.</p>
+              <p className="text-[10px] leading-4 text-[#89928a]">Add multiple package sizes here. Enter the weight once and choose KG or GM.</p>
             </>
           )}
         </div>
@@ -695,9 +791,6 @@ export default function Home() {
 
   function addProduct(form) {
     const productId = `product-${Date.now()}`;
-    const weight = Number(form.weight);
-    const suffix = form.unit === "Bag" ? " KG" : weight >= 1 ? " KG" : " GM";
-    const label = form.label.trim() || `${weight >= 1 ? weight : Math.round(weight * 1000)}${suffix}`;
     updateDemo((current) => ({
       ...current,
       products: [
@@ -706,13 +799,18 @@ export default function Home() {
           name: form.name.trim(),
           color: "green",
           active: true,
-          variants: [{
-            id: `variant-${Date.now()}`,
-            label,
-            weight,
-            unit: form.unit,
-            active: true,
-          }],
+          variants: form.variants.map((variant, index) => {
+            const enteredWeight = Number(variant.weight);
+            const weight = variant.weightUnit === "GM" ? enteredWeight / 1000 : enteredWeight;
+            const label = `${enteredWeight} ${variant.weightUnit}`;
+            return {
+              id: `variant-${Date.now()}-${index}`,
+              label,
+              weight,
+              unit: variant.unit,
+              active: true,
+            };
+          }),
         },
         ...current.products,
       ],

@@ -43,8 +43,8 @@ export default function ShopsPage({ shops, orders, isAdmin, onAdd, onToggle, onN
         />
       </div>
       <Panel className="mt-4 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <label className="filter-control h-12 flex-1">
+        <div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(18rem,1fr)_14rem_auto]">
+          <label className="filter-control h-12 w-full min-w-0">
             <input
               aria-label="Search shops"
               value={search}
@@ -53,7 +53,7 @@ export default function ShopsPage({ shops, orders, isAdmin, onAdd, onToggle, onN
               className="filter-control-input"
             />
           </label>
-          <label className="filter-control h-12 sm:w-56">
+          <label className="filter-control h-12 w-full min-w-0">
             <select aria-label="Filter shops by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="filter-control-input">
               <option value="all">All shop statuses</option>
               <option value="active">Active</option>

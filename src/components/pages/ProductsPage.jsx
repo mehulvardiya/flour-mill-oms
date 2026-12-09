@@ -57,8 +57,8 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
             <h2 className="text-[13px] font-bold text-[#303b32]">Product catalog</h2>
             <p className="mt-1 text-[11px] text-[#929a93]">{filteredProducts.length} of {products.length} products · Packaging and order activity</p>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="filter-control h-12 flex-1">
+          <div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(18rem,1fr)_14rem_auto]">
+            <label className="filter-control h-12 w-full min-w-0">
               <input
                 aria-label="Search products"
                 value={search}
@@ -67,7 +67,7 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
                 className="filter-control-input"
               />
             </label>
-            <label className="filter-control h-12 sm:w-56">
+            <label className="filter-control h-12 w-full min-w-0">
               <select aria-label="Filter products by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="filter-control-input">
                 <option value="all">All product statuses</option>
                 <option value="active">Active</option>

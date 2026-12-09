@@ -185,8 +185,8 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
             </select>
           </label>
         </div>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <label className="filter-control h-12 flex-1">
+        <div className="mt-3 grid min-w-0 gap-2 lg:grid-cols-[minmax(18rem,1fr)_auto]">
+          <label className="filter-control h-12 w-full min-w-0">
             <input
               aria-label="Search report orders"
               value={search}
