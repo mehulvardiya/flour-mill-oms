@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Purvik Gold Order Management System
 
-## Getting Started
+A JavaScript/React demo application for Purvik Gold shops, products, orders, and monthly reports.
 
-First, run the development server:
+## Run the demo
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). The demo includes sample shops, aata/daal/daliya/pooha packaging, and order history. Add/edit/delete orders, add shops and products, update active status, search and filter order history, review reports, and download CSV exports.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Changes are saved in the current browser's local storage. Admin can manage records and export reports; User can view records and create orders but cannot edit or delete records, manage shops/products, or export reports. The sign-in dialog only selects the local interface role; it does not verify passwords or provide secure authentication or server-side access control. The WhatsApp action opens a prefilled click-to-chat link; it does not send messages automatically or connect to WhatsApp Business Cloud API.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Stack
 
-## Learn More
+- Next.js App Router and React
+- JavaScript / JSX (no TypeScript application source)
+- Tailwind CSS
+- Recharts and Lucide React
+- PostgreSQL/Prisma schema and migration foundation for future server-backed workflows
 
-To learn more about Next.js, take a look at the following resources:
+## Optional database foundation
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The demo UI works without PostgreSQL. To use the prepared schema separately, copy `.env.example` to `.env`, configure `DATABASE_URL`, and run:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Node.js 20.19+ is recommended. Database-backed authentication, CRUD APIs, and WhatsApp Business Cloud delivery are not enabled in the local demo.

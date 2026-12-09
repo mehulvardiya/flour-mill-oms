@@ -1,0 +1,886 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  BarChart3,
+  Boxes,
+  Check,
+  CheckCheck,
+  ClipboardList,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Menu,
+  Plus,
+  ShieldCheck,
+  Store,
+  Wheat,
+  X,
+} from "lucide-react";
+import {
+  dateOffset,
+  formatDate,
+  getOrderTotals,
+} from "@/lib/demo-data";
+import {
+  getDemoServerSnapshot,
+  getDemoSnapshot,
+  subscribeToDemo,
+  updateDemo,
+} from "@/lib/demo-store";
+import { normalizeIndianMobileNumber } from "@/lib/validation";
+import { classNames } from "@/components/oms/shared";
+import OverviewPage from "@/components/pages/OverviewPage";
+import OrdersPage from "@/components/pages/OrdersPage";
+import ShopsPage from "@/components/pages/ShopsPage";
+import ProductsPage from "@/components/pages/ProductsPage";
+import ReportsPage from "@/components/pages/ReportsPage";
+
+const NAV_ITEMS = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "orders", label: "Orders", icon: ClipboardList, badge: true },
+  { id: "shops", label: "Shops", icon: Store },
+  { id: "products", label: "Products", icon: Boxes },
+  { id: "reports", label: "Reports", icon: BarChart3 },
+];
+
+function isValidDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function FieldError({ id, children }) {
+  if (!children) return null;
+  return <p id={id} role="alert" className="mt-1 text-[11px] font-medium text-[#ad3e45]">{children}</p>;
+}
+
+function getOrderMessage(order, shop) {
+  const lines = order.items.map(
+    (item, index) =>
+      `${index + 1}. ${item.productName} ${item.variantLabel} - ${item.quantity} ${item.unit}${item.quantity > 1 ? "s" : ""}`,
+  );
+  const total = getOrderTotals(order);
+  return [
+    `Hello ${shop?.name || "there"},`,
+    "",
+    `Your order details for ${formatDate(order.date)}:`,
+    "",
+    ...lines,
+    "",
+    `Total: ${total.quantity} items · ${total.weight.toFixed(1)} kg`,
+    "",
+    "Thank you!",
+  ].join("\n");
+}
+
+function openWhatsApp(order, shop) {
+  const number = (shop?.whatsapp || shop?.phone || "").replace(/\D/g, "");
+  const url = `https://wa.me/${number}?text=${encodeURIComponent(getOrderMessage(order, shop))}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function Sidebar({ activePage, onNavigate, mobileOpen, setMobileOpen }) {
+  return (
+    <>
+      {mobileOpen && (
+        <button
+          aria-label="Close navigation"
+          className="fixed inset-0 z-30 bg-[#17241c]/35 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+      <aside
+        className={classNames(
+          "app-sidebar fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-[#e5ebe4] bg-white px-5 py-5 transition-transform duration-200 lg:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => onNavigate("overview")}
+            className="flex items-center gap-3 text-left"
+          >
+            <span className="brand-mark flex size-11 items-center justify-center rounded-[14px] text-white">
+              <Wheat size={21} strokeWidth={1.8} />
+            </span>
+            <span>
+              <span className="block text-[15px] font-bold tracking-[-0.03em] text-[#202923]">
+                Purvik Gold
+              </span>
+              <span className="mt-0.5 block text-[11px] font-medium text-[#929a93]">
+                ORDER MANAGEMENT
+              </span>
+            </span>
+          </button>
+          <button
+            aria-label="Close navigation"
+            className="ml-auto rounded-lg p-2 text-[#89928b] lg:hidden"
+            onClick={(event) => {
+              event.stopPropagation();
+              setMobileOpen(false);
+            }}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="mt-9">
+          <nav className="space-y-1">
+            {NAV_ITEMS.map(({ id, label, icon: Icon, badge }) => (
+              <button
+                key={id}
+                onClick={() => {
+                  onNavigate(id);
+                  setMobileOpen(false);
+                }}
+                aria-current={activePage === id ? "page" : undefined}
+                className={classNames(
+                  "flex w-full items-center gap-3 rounded-[10px] px-3 py-[10px] text-[13px] font-medium transition",
+                  activePage === id
+                    ? "bg-[#edf5ef] text-[#286747]"
+                    : "text-[#657067] hover:bg-[#f7f8f6] hover:text-[#25332a]",
+                )}
+              >
+                <Icon size={17} strokeWidth={1.9} />
+                <span>{label}</span>
+                {badge && (
+                  <span className="ml-auto rounded-full bg-[#f0f3ef] px-2 py-0.5 text-[10px] font-semibold text-[#788178]">
+                    Live
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+      </aside>
+    </>
+  );
+}
+
+function Topbar({
+  activePage,
+  role,
+  isAuthenticated,
+  adminMenuOpen,
+  onLogin,
+  onToggleAdminMenu,
+  onLogout,
+  onNewOrder,
+  onMenu,
+}) {
+  const title = NAV_ITEMS.find((item) => item.id === activePage)?.label || "Overview";
+  return (
+    <header className="app-topbar sticky top-0 z-20 flex h-[72px] items-center gap-3 border-b border-[#e5ebe4] bg-white/95 px-4 backdrop-blur sm:px-7 lg:px-9">
+      <button
+        aria-label="Open navigation"
+        onClick={onMenu}
+        className="rounded-lg p-2 text-[#68736a] hover:bg-[#f4f6f3] lg:hidden"
+      >
+        <Menu size={19} />
+      </button>
+      <div className="hidden items-center gap-2 whitespace-nowrap text-[12px] text-[#939b93] md:flex">
+        <span>Purvik Gold</span>
+        <span>/</span>
+        <span className="font-semibold text-[#38433a]">{title}</span>
+      </div>
+      <div className="ml-auto flex items-center gap-2.5">
+        <button
+          onClick={onNewOrder}
+          className="app-order-button inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-[13px] font-semibold text-white transition"
+        >
+          <Plus size={15} strokeWidth={2.2} />
+          <span className="hidden md:inline">New order</span>
+          <span className="md:hidden">Order</span>
+        </button>
+        {isAuthenticated ? (
+          <div className="relative shrink-0">
+            <button
+              aria-expanded={adminMenuOpen}
+              aria-haspopup="menu"
+              onClick={onToggleAdminMenu}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#f0dfc7] bg-[#fff8ec] px-3 text-[13px] font-bold text-[#9f4d18] transition hover:bg-[#fff1d7]"
+            >
+              <ShieldCheck size={16} />
+              {role}
+            </button>
+            {adminMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-[calc(100%+8px)] z-30 min-w-36 rounded-xl border border-[#f0dfc7] bg-white p-1.5 shadow-xl"
+              >
+                <button
+                  role="menuitem"
+                  onClick={onLogout}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#765b42] transition hover:bg-[#fff4df]"
+                >
+                  <LogOut size={16} />
+                  Logout
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <button onClick={onLogin} className="button-primary">
+            <LogIn size={16} />
+            Login
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function LoginDialog({ onSignIn, onClose }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#34271c]/45 p-0 backdrop-blur-[3px] sm:items-center sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-title"
+        className="w-full max-w-[440px] rounded-t-[22px] border border-[#f0dfc7] bg-white p-5 shadow-2xl sm:rounded-[22px] sm:p-7"
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="premium-eyebrow text-[10px] font-bold uppercase tracking-[0.14em] text-[#ad4d16]">
+              Purvik Gold
+            </p>
+            <h2 id="login-title" className="mt-2 text-xl font-bold text-[#38291c]">
+              Admin login
+            </h2>
+            <p className="mt-1 text-sm text-[#796957]">Sign in to manage the system.</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close sign in"
+            onClick={onClose}
+            className="rounded-lg p-2 text-[#8b6a49] hover:bg-[#fff5e5]"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="mt-6">
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="button-primary w-full"
+          >
+            <LogIn size={16} />
+            Sign in as Admin
+          </button>
+        </div>
+        <p className="mt-5 text-xs leading-5 text-[#8b7864]">
+          This local sign-in does not verify a password or use a server account.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
+  const [shopId, setShopId] = useState(order?.shopId || shops.find((shop) => shop.active)?.id || "");
+  const [orderDate, setOrderDate] = useState(order?.date || dateOffset(0));
+  const [notes, setNotes] = useState(order?.notes || "");
+  const [status, setStatus] = useState(order?.status || "Pending");
+  const [items, setItems] = useState(
+    order?.items?.map((item) => ({ variantId: item.variantId, quantity: item.quantity })) || [
+      { variantId: "", quantity: 1 },
+    ],
+  );
+  const [errors, setErrors] = useState({});
+
+  const availableProducts = order ? products : products.filter((product) => product.active);
+  const variants = availableProducts.flatMap((product) =>
+    product.variants
+      .filter((variant) => order || variant.active !== false)
+      .map((variant) => ({ ...variant, productName: product.name })),
+  );
+  function updateItem(index, field, value) {
+    setItems((current) =>
+      current.map((item, itemIndex) =>
+        itemIndex === index
+          ? {
+              ...item,
+              [field]: value,
+            }
+          : item,
+      ),
+    );
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const nextErrors = {};
+    const selectedShop = shops.find((shop) => shop.id === shopId);
+    if (!selectedShop || (!selectedShop.active && selectedShop.id !== order?.shopId)) {
+      nextErrors.shopId = "Choose an active shop.";
+    }
+    if (!isValidDate(orderDate)) {
+      nextErrors.orderDate = "Enter a valid order date.";
+    }
+    const itemErrors = [];
+    if (items.length === 0) {
+      itemErrors.push("Add at least one product.");
+    }
+    items.forEach((item, index) => {
+      if (!variants.some((variant) => variant.id === item.variantId)) {
+        itemErrors.push(`Choose a valid product and package for item ${index + 1}.`);
+      }
+      if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
+        itemErrors.push(`Quantity for item ${index + 1} must be a whole number greater than zero.`);
+      }
+    });
+    if (itemErrors.length) {
+      nextErrors.items = itemErrors.join(" ");
+    }
+    if (notes.trim().length > 500) {
+      nextErrors.notes = "Notes must be 500 characters or fewer.";
+    }
+    if (isAdmin && !["Pending", "Confirmed", "Fulfilled", "Cancelled"].includes(status)) {
+      nextErrors.status = "Choose a valid order status.";
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+    onSave({
+      id: order?.id,
+      shopId,
+      date: orderDate,
+      notes: notes.trim(),
+      status: isAdmin ? status : order?.status || "Pending",
+      whatsappStatus: order?.whatsappStatus || "Not sent",
+      createdBy: order?.createdBy || "Aarav Patel",
+      items: items.map((item) => {
+        const variant = variants.find((entry) => entry.id === item.variantId);
+        const product = products.find((entry) =>
+          entry.variants.some((option) => option.id === item.variantId),
+        );
+        return {
+          id:
+            order?.items.find((existing) => existing.variantId === item.variantId)?.id ||
+            `${item.variantId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId: product?.id,
+          productName: variant.productName,
+          variantId: variant.id,
+          variantLabel: variant.label,
+          unit: variant.unit,
+          weight: Number(variant.weight || 0),
+          quantity: Number(item.quantity),
+        };
+      }),
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#16231b]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="max-h-[94vh] w-full max-w-[650px] overflow-y-auto rounded-t-[20px] bg-white shadow-2xl sm:rounded-[20px]">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#edf0ec] bg-white px-5 py-4 sm:px-6">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#42805b]">
+              {order ? "Update order" : "Order entry"}
+            </p>
+            <h2 className="mt-1 text-lg font-bold tracking-tight text-[#263129]">
+              {order ? `Edit ${order.id}` : "Create new order"}
+            </h2>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-2 text-[#7b857c] hover:bg-[#f4f6f3]"><X size={18} /></button>
+        </div>
+        <form noValidate onSubmit={submit} className="space-y-5 px-5 py-5 sm:px-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="form-field">
+              <span>Shop <span className="text-[#b3462d]">*</span></span>
+              <select aria-invalid={Boolean(errors.shopId)} aria-describedby={errors.shopId ? "order-shop-error" : undefined} value={shopId} onChange={(event) => { setShopId(event.target.value); setErrors((current) => ({ ...current, shopId: "" })); }} required>
+                <option value="">Select a shop</option>
+                {shops.filter((shop) => shop.active || shop.id === shopId).map((shop) => (
+                  <option key={shop.id} value={shop.id}>{shop.name}</option>
+                ))}
+              </select>
+              <FieldError id="order-shop-error">{errors.shopId}</FieldError>
+            </label>
+            <label className="form-field">
+              <span>Order date <span className="text-[#b3462d]">*</span></span>
+              <input aria-invalid={Boolean(errors.orderDate)} aria-describedby={errors.orderDate ? "order-date-error" : undefined} type="date" value={orderDate} onChange={(event) => { setOrderDate(event.target.value); setErrors((current) => ({ ...current, orderDate: "" })); }} required />
+              <FieldError id="order-date-error">{errors.orderDate}</FieldError>
+            </label>
+            {isAdmin && (
+              <label className="form-field">
+                <span>Order status</span>
+                <select aria-invalid={Boolean(errors.status)} value={status} onChange={(event) => { setStatus(event.target.value); setErrors((current) => ({ ...current, status: "" })); }}>
+                  <option>Pending</option>
+                  <option>Confirmed</option>
+                  <option>Fulfilled</option>
+                  <option>Cancelled</option>
+                </select>
+                <FieldError>{errors.status}</FieldError>
+              </label>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#39443b]">Products and quantities</p>
+              <button type="button" onClick={() => setItems((current) => [...current, { variantId: "", quantity: 1 }])} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#32744d] hover:text-[#20583b]">
+                <Plus size={13} />Add product
+              </button>
+            </div>
+            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_64px_30px] gap-2 text-[10px] font-medium text-[#69756b] sm:grid-cols-[minmax(0,1fr)_80px_34px]">
+              <span>Product / package <span className="text-[#b3462d]">*</span></span>
+              <span>Qty <span className="text-[#b3462d]">*</span></span>
+            </div>
+            <div className="space-y-2.5">
+              {items.map((item, index) => (
+                <div key={`${index}-${item.variantId}`} className="grid grid-cols-[minmax(0,1fr)_64px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_80px_34px]">
+                  <select aria-label={`Product and package ${index + 1}`} aria-invalid={Boolean(errors.items)} value={item.variantId} onChange={(event) => updateItem(index, "variantId", event.target.value)} required className="form-control min-w-0">
+                    <option value="">Select product / package</option>
+                    {variants.map((variant) => (
+                      <option key={variant.id} value={variant.id}>
+                        {variant.productName} · {variant.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input aria-label={`Quantity for item ${index + 1}`} aria-invalid={Boolean(errors.items)} min="1" step="1" type="number" value={item.quantity} onChange={(event) => updateItem(index, "quantity", event.target.value)} required className="form-control" />
+                  <button
+                    type="button"
+                    aria-label="Remove product"
+                    disabled={items.length === 1}
+                    onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                    className="flex items-center justify-center rounded-[9px] text-[#a17878] hover:bg-[#fbefef] disabled:opacity-30"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[10px] text-[#929a93]">Product name and packaging are saved with the order.</p>
+            <FieldError>{errors.items}</FieldError>
+          </div>
+
+          <label className="form-field">
+            <span>Notes (optional)</span>
+            <textarea aria-invalid={Boolean(errors.notes)} aria-describedby={errors.notes ? "order-notes-error" : undefined} maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setErrors((current) => ({ ...current, notes: "" })); }} placeholder="Delivery instructions or notes" />
+            <FieldError id="order-notes-error">{errors.notes}</FieldError>
+          </label>
+
+          <div className="flex justify-end gap-2 border-t border-[#edf0ec] pt-4">
+            <button type="button" className="button-secondary" onClick={onClose}>Cancel</button>
+            <button type="submit" className="button-primary"><Check size={15} />{order ? "Save changes" : "Save order"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function SimpleDialog({ type, shops, products, onClose, onSave }) {
+  const isShop = type === "shop";
+  const [form, setForm] = useState(
+    isShop
+      ? { name: "", owner: "", phone: "", whatsapp: "", address: "" }
+      : { name: "", label: "", weight: "", unit: "Packet" },
+  );
+  const [errors, setErrors] = useState({});
+
+  function update(field, value) {
+    setForm((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: "" }));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const nextErrors = {};
+    if (isShop) {
+      const name = form.name.trim();
+      const owner = form.owner.trim();
+      const phoneDigits = normalizeIndianMobileNumber(form.phone);
+      const whatsappDigits = normalizeIndianMobileNumber(form.whatsapp);
+      const address = form.address.trim();
+      if (name.length < 2 || name.length > 80) {
+        nextErrors.name = "Shop name must be between 2 and 80 characters.";
+      } else if (shops.some((shop) => shop.name.trim().toLowerCase() === name.toLowerCase())) {
+        nextErrors.name = "A shop with this name already exists.";
+      }
+      if (owner.length < 2 || owner.length > 80) {
+        nextErrors.owner = "Owner name must be between 2 and 80 characters.";
+      }
+      if (!phoneDigits) {
+        nextErrors.phone = "Use 10 digits starting with 6-9; +91 or a leading 0 is also accepted.";
+      }
+      if (!whatsappDigits) {
+        nextErrors.whatsapp = "Use 10 digits starting with 6-9; +91 or a leading 0 is also accepted.";
+      }
+      if (address.length < 5 || address.length > 200) {
+        nextErrors.address = "Address must be between 5 and 200 characters.";
+      }
+    } else {
+      const name = form.name.trim();
+      const label = form.label.trim();
+      const weight = Number(form.weight);
+      if (name.length < 2 || name.length > 60) {
+        nextErrors.name = "Product name must be between 2 and 60 characters.";
+      } else if (products.some((product) => product.name.trim().toLowerCase() === name.toLowerCase())) {
+        nextErrors.name = "A product with this name already exists.";
+      }
+      if (label.length < 1 || label.length > 30) {
+        nextErrors.label = "Packaging option must be between 1 and 30 characters.";
+      }
+      if (!Number.isFinite(weight) || weight < 0.01 || weight > 1000) {
+        nextErrors.weight = "Weight must be between 0.01 and 1000 kg.";
+      } else if (Math.abs(weight * 100 - Math.round(weight * 100)) > 1e-8) {
+        nextErrors.weight = "Weight can have up to 2 decimal places.";
+      }
+      if (!["Packet", "Bag", "Box"].includes(form.unit)) {
+        nextErrors.unit = "Choose a valid packaging unit.";
+      }
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+    onSave(form);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#16231b]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <form noValidate onSubmit={submit} className="w-full max-w-[480px] rounded-t-[20px] bg-white p-5 shadow-2xl sm:rounded-[20px] sm:p-6">
+        <div className="mb-5 flex items-start justify-between">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#42805b]">Add to Purvik Gold</p>
+            <h2 className="mt-1 text-lg font-bold text-[#263129]">{isShop ? "Add a shop" : "Add a product"}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-[#7b857c] hover:bg-[#f4f6f3]"><X size={18} /></button>
+        </div>
+        <div className="space-y-3.5">
+          {isShop ? (
+            <>
+                <label className="form-field"><span>Shop name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "shop-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={80} required placeholder="e.g. Shree Ram Stores" /><FieldError id="shop-name-error">{errors.name}</FieldError></label>
+                <label className="form-field"><span>Owner name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.owner)} aria-describedby={errors.owner ? "shop-owner-error" : undefined} value={form.owner} onChange={(event) => update("owner", event.target.value)} minLength={2} maxLength={80} required placeholder="Owner's full name" /><FieldError id="shop-owner-error">{errors.owner}</FieldError></label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="form-field"><span>Mobile number <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "shop-phone-error" : undefined} type="tel" inputMode="tel" value={form.phone} onChange={(event) => update("phone", event.target.value)} maxLength={20} required placeholder="98765 43210" /><FieldError id="shop-phone-error">{errors.phone}</FieldError></label>
+                  <label className="form-field"><span>WhatsApp number <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.whatsapp)} aria-describedby={errors.whatsapp ? "shop-whatsapp-error" : undefined} type="tel" inputMode="tel" value={form.whatsapp} onChange={(event) => update("whatsapp", event.target.value)} maxLength={20} required placeholder="91 98765 43210" /><FieldError id="shop-whatsapp-error">{errors.whatsapp}</FieldError></label>
+              </div>
+                <label className="form-field"><span>Address <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? "shop-address-error" : undefined} value={form.address} onChange={(event) => update("address", event.target.value)} minLength={5} maxLength={200} required placeholder="Shop address" /><FieldError id="shop-address-error">{errors.address}</FieldError></label>
+            </>
+          ) : (
+            <>
+                <label className="form-field"><span>Product name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "product-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={60} required placeholder="e.g. Besan" /><FieldError id="product-name-error">{errors.name}</FieldError></label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="form-field"><span>Packaging option <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.label)} aria-describedby={errors.label ? "product-label-error" : undefined} value={form.label} onChange={(event) => update("label", event.target.value)} maxLength={30} required placeholder="e.g. 1 KG" /><FieldError id="product-label-error">{errors.label}</FieldError></label>
+                  <label className="form-field"><span>Weight in kg <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.weight)} aria-describedby={errors.weight ? "product-weight-error" : undefined} type="number" min="0.01" max="1000" step="0.01" value={form.weight} onChange={(event) => update("weight", event.target.value)} required placeholder="1" /><FieldError id="product-weight-error">{errors.weight}</FieldError></label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="form-field"><span>Unit <span className="text-[#b3462d]">*</span></span><select aria-invalid={Boolean(errors.unit)} aria-describedby={errors.unit ? "product-unit-error" : undefined} value={form.unit} onChange={(event) => update("unit", event.target.value)} required><option>Packet</option><option>Bag</option><option>Box</option></select><FieldError id="product-unit-error">{errors.unit}</FieldError></label>
+              </div>
+              <p className="text-[10px] leading-4 text-[#89928a]">Add one packaging option now; more variants can be configured later.</p>
+            </>
+          )}
+        </div>
+        <div className="mt-5 flex justify-end gap-2 border-t border-[#edf0ec] pt-4">
+          <button type="button" className="button-secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" className="button-primary"><Plus size={15} />Add {isShop ? "shop" : "product"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function Home() {
+  const demo = useSyncExternalStore(
+    subscribeToDemo,
+    getDemoSnapshot,
+    getDemoServerSnapshot,
+  );
+  const [activePage, setActivePage] = useState("overview");
+  const [role, setRole] = useState("User");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [orderDialog, setOrderDialog] = useState(null);
+  const [simpleDialog, setSimpleDialog] = useState(null);
+  const [toast, setToast] = useState("");
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timeout = window.setTimeout(() => setToast(""), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  function saveOrder(order) {
+    const existing = Boolean(order.id);
+    const savedOrder = {
+      ...order,
+      id: order.id || `ORD-${String(Date.now()).slice(-6)}`,
+    };
+    updateDemo((current) => ({
+      ...current,
+      orders: existing
+        ? current.orders.map((entry) => entry.id === order.id ? savedOrder : entry)
+        : [savedOrder, ...current.orders],
+    }));
+    setOrderDialog(null);
+    setToast(existing ? "Order updated successfully" : "New order saved successfully");
+  }
+
+  function deleteOrder(order) {
+    if (!window.confirm(`Delete ${order.id}? This cannot be undone.`)) return;
+    updateDemo((current) => ({
+      ...current,
+      orders: current.orders.filter((entry) => entry.id !== order.id),
+    }));
+    setToast(`${order.id} deleted`);
+  }
+
+  function sendWhatsApp(order, shop) {
+    if (!shop || !(shop.whatsapp || shop.phone)) {
+      setToast("Add a shop phone number to open WhatsApp");
+      return;
+    }
+    openWhatsApp(order, shop);
+    updateDemo((current) => ({
+      ...current,
+      orders: current.orders.map((entry) =>
+        entry.id === order.id ? { ...entry, whatsappStatus: "Opened" } : entry,
+      ),
+    }));
+    setToast("WhatsApp opened with the order message — send it from WhatsApp");
+  }
+
+  function addShop(form) {
+    updateDemo((current) => ({
+      ...current,
+      shops: [
+        {
+          id: `shop-${Date.now()}`,
+          name: form.name.trim(),
+          owner: form.owner.trim(),
+          phone: normalizeIndianMobileNumber(form.phone),
+          whatsapp: `91${normalizeIndianMobileNumber(form.whatsapp)}`,
+          address: form.address.trim(),
+          active: true,
+        },
+        ...current.shops,
+      ],
+    }));
+    setSimpleDialog(null);
+    setToast("Shop added to your directory");
+  }
+
+  function addProduct(form) {
+    const productId = `product-${Date.now()}`;
+    const weight = Number(form.weight);
+    const suffix = form.unit === "Bag" ? " KG" : weight >= 1 ? " KG" : " GM";
+    const label = form.label.trim() || `${weight >= 1 ? weight : Math.round(weight * 1000)}${suffix}`;
+    updateDemo((current) => ({
+      ...current,
+      products: [
+        {
+          id: productId,
+          name: form.name.trim(),
+          color: "green",
+          active: true,
+          variants: [{
+            id: `variant-${Date.now()}`,
+            label,
+            weight,
+            unit: form.unit,
+            active: true,
+          }],
+        },
+        ...current.products,
+      ],
+    }));
+    setSimpleDialog(null);
+    setToast("Product added to your catalog");
+  }
+
+  function toggleShop(id) {
+    updateDemo((current) => ({
+      ...current,
+      shops: current.shops.map((shop) =>
+        shop.id === id ? { ...shop, active: !shop.active } : shop,
+      ),
+    }));
+    setToast("Shop status updated");
+  }
+
+  function toggleProduct(id) {
+    updateDemo((current) => ({
+      ...current,
+      products: current.products.map((product) =>
+        product.id === id ? { ...product, active: !product.active } : product,
+      ),
+    }));
+    setToast("Product status updated");
+  }
+
+  const pageTitle = NAV_ITEMS.find((item) => item.id === activePage)?.label || "Overview";
+
+  function signIn() {
+    setRole("Admin");
+    setIsAuthenticated(true);
+    setActivePage("overview");
+    setLoginOpen(false);
+    setAdminMenuOpen(false);
+    setOrderDialog(null);
+    setSimpleDialog(null);
+    setMobileOpen(false);
+  }
+
+  function signOut() {
+    setRole("User");
+    setIsAuthenticated(false);
+    setActivePage("overview");
+    setAdminMenuOpen(false);
+    setOrderDialog(null);
+    setSimpleDialog(null);
+    setMobileOpen(false);
+  }
+
+  function openOrderEntry() {
+    setOrderDialog({ mode: "create" });
+  }
+
+  const isAdmin = isAuthenticated && role === "Admin";
+
+  return (
+    <main className="app-shell min-h-screen bg-[#f7f8f6] text-[#263129]">
+      <Sidebar
+        activePage={activePage}
+        onNavigate={setActivePage}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+      />
+      <div className="min-h-screen lg:pl-[252px]">
+        <Topbar
+          activePage={activePage}
+          role={role}
+          isAuthenticated={isAuthenticated}
+          adminMenuOpen={adminMenuOpen}
+          onLogin={() => setLoginOpen(true)}
+          onToggleAdminMenu={() => setAdminMenuOpen((open) => !open)}
+          onLogout={signOut}
+          onNewOrder={openOrderEntry}
+          onMenu={() => setMobileOpen(true)}
+        />
+        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-7 sm:py-7 lg:px-9">
+          {activePage === "overview" && (
+            <OverviewPage
+              shops={demo.shops}
+              products={demo.products}
+              orders={demo.orders}
+              isAdmin={isAdmin}
+              onNavigate={setActivePage}
+              onNewOrder={openOrderEntry}
+              onEdit={(order) => setOrderDialog(order)}
+              onDelete={deleteOrder}
+            />
+          )}
+          {activePage === "orders" && (
+            <OrdersPage
+              orders={demo.orders}
+              shops={demo.shops}
+              products={demo.products}
+              isAdmin={isAdmin}
+              onEdit={(order) => setOrderDialog(order)}
+              onDelete={deleteOrder}
+              onWhatsApp={sendWhatsApp}
+              search={search}
+              setSearch={setSearch}
+            />
+          )}
+          {activePage === "shops" && (
+            <ShopsPage
+              shops={demo.shops}
+              orders={demo.orders}
+              isAdmin={isAdmin}
+              onAdd={() => setSimpleDialog("shop")}
+              onToggle={toggleShop}
+              onNavigate={setActivePage}
+            />
+          )}
+          {activePage === "products" && (
+            <ProductsPage
+              products={demo.products}
+              orders={demo.orders}
+              isAdmin={isAdmin}
+              onAdd={() => setSimpleDialog("product")}
+              onToggle={toggleProduct}
+            />
+          )}
+          {activePage === "reports" && (
+            <ReportsPage
+              orders={demo.orders}
+              shops={demo.shops}
+              products={demo.products}
+              isAdmin={isAdmin}
+            />
+          )}
+          <footer className="mt-8 flex flex-col gap-1 border-t border-[#e8ece7] pt-4 text-[9px] text-[#9aa19a] sm:flex-row sm:items-center sm:justify-between">
+            <span>© {new Date().getFullYear()} Purvik Gold Order Management</span>
+            <span>{pageTitle} · Sample data saved locally in this browser</span>
+          </footer>
+        </div>
+      </div>
+      {loginOpen && (
+        <LoginDialog
+          onSignIn={signIn}
+          onClose={() => setLoginOpen(false)}
+        />
+      )}
+      {orderDialog && (
+        <OrderDialog
+          order={orderDialog.mode === "create" ? null : orderDialog}
+          shops={demo.shops}
+          products={demo.products}
+          isAdmin={isAdmin}
+          onClose={() => setOrderDialog(null)}
+          onSave={saveOrder}
+        />
+      )}
+      {simpleDialog && (
+        <SimpleDialog
+          type={simpleDialog}
+          shops={demo.shops}
+          products={demo.products}
+          onClose={() => setSimpleDialog(null)}
+          onSave={simpleDialog === "shop" ? addShop : addProduct}
+        />
+      )}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-[#26372c] px-4 py-3 text-[11px] font-medium text-white shadow-xl">
+          <CheckCheck size={15} className="text-[#95d2a4]" />
+          <span>{toast}</span>
+          <button onClick={() => setToast("")} className="ml-1 text-white/60 hover:text-white"><X size={13} /></button>
+        </div>
+      )}
+    </main>
+  );
+}
