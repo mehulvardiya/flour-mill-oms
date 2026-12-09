@@ -1,18 +1,10 @@
-import { randomBytes, scrypt as scryptCallback } from "node:crypto";
 import { Router } from "express";
-import { promisify } from "node:util";
 import { parsePagination, validationError } from "../lib/api.js";
+import { hashPassword } from "../lib/password.js";
 import { prisma } from "../lib/prisma.js";
 import { userInputSchema } from "../lib/validation.js";
 
 const router = Router();
-const scrypt = promisify(scryptCallback);
-
-async function hashPassword(password) {
-  const salt = randomBytes(16).toString("base64url");
-  const key = await scrypt(password, salt, 64);
-  return `scrypt$${salt}$${key.toString("base64url")}`;
-}
 
 router.get("/", async (request, response) => {
   const pagination = parsePagination(request, response);

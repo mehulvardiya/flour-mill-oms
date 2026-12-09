@@ -1,6 +1,7 @@
 import express from "express";
 import { handleApiError, requireApiKey } from "./lib/api.js";
 import { prisma } from "./lib/prisma.js";
+import bootstrap from "./routes/bootstrap.js";
 import orders from "./routes/orders.js";
 import products from "./routes/products.js";
 import shops from "./routes/shops.js";
@@ -23,6 +24,7 @@ app.get("/health", async (_request, response) => {
 });
 
 const api = express.Router();
+api.use("/bootstrap", bootstrap);
 api.use("/shops", shops);
 api.use("/products", products);
 api.use("/users", users);

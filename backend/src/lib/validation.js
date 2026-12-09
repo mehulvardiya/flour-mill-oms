@@ -33,6 +33,18 @@ export const productInputSchema = z.object({
   variants: z.array(productVariantInputSchema).min(1),
 });
 
+export const shopUpdateSchema = z.object({
+  isActive: z.boolean(),
+}).strict();
+
+export const productUpdateSchema = z.object({
+  isActive: z.boolean(),
+}).strict();
+
+export const whatsappStatusSchema = z.object({
+  whatsappStatus: z.enum(["NOT_SENT", "OPENED", "SENT", "DELIVERED", "READ", "FAILED"]),
+}).strict();
+
 export const userInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
@@ -42,9 +54,10 @@ export const userInputSchema = z.object({
 
 export const orderInputSchema = z.object({
   shopId: z.string().uuid(),
-  createdById: z.string().uuid(),
+  createdById: z.string().uuid().optional(),
   orderDate: z.coerce.date(),
   notes: z.string().trim().max(1000).optional(),
+  status: z.enum(["PENDING", "CONFIRMED", "FULFILLED", "CANCELLED"]).optional(),
   items: z
     .array(
       z.object({

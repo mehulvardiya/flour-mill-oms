@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import { z } from "zod";
 import { parsePagination, validationError } from "../lib/api.js";
 import { prisma } from "../lib/prisma.js";
-import { productInputSchema } from "../lib/validation.js";
+import { productInputSchema, productUpdateSchema } from "../lib/validation.js";
 
 const router = Router();
 
@@ -48,6 +49,24 @@ router.post("/", async (request, response) => {
   });
 
   return response.status(201).json({ data: product });
+});
+
+router.patch("/:id", async (request, response) => {
+  const id = z.string().uuid().safeParse(request.params.id);
+  if (!id.success) return response.status(400).json({ error: "Product ID must be a valid UUID." });
+
+  const result = productUpdateSchema.safeParse(request.body);
+  if (!result.success) return validationError(response, result.error);
+
+  const product = await prisma.product.update({
+    where: { id: id.data },
+    data: result.data,
+  }).catch((error) => {
+    if (error.code === "P2025") return null;
+    throw error;
+  });
+  if (!product) return response.status(404).json({ error: "Product not found." });
+  return response.json({ data: product });
 });
 
 export default router;

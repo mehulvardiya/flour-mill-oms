@@ -125,7 +125,7 @@ export default function OverviewPage({
     <>
       <SectionHeading
         eyebrow={`${new Intl.DateTimeFormat("en", { weekday: "long" }).format(new Date())}, your operations at a glance`}
-        title="Good morning, Aarav"
+        title="Operations overview"
         description="Here’s what’s happening across your flour mill today."
         action={
           <button className="button-primary" onClick={onNewOrder}>

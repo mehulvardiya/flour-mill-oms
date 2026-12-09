@@ -6,6 +6,7 @@ import {
   Boxes,
   Check,
   CheckCheck,
+  CircleAlert,
   ClipboardList,
   LayoutDashboard,
   LogIn,
@@ -26,9 +27,17 @@ import {
 import {
   getDemoServerSnapshot,
   getDemoSnapshot,
+  loadDatabaseData,
   subscribeToDemo,
   updateDemo,
 } from "@/lib/demo-store";
+import {
+  mapOrder,
+  mapProduct,
+  mapShop,
+  omsRequest,
+  orderPayload,
+} from "@/lib/oms-api";
 import { normalizeIndianMobileNumber } from "@purvik-gold/shared/phone";
 import { classNames } from "@/components/oms/shared";
 import OverviewPage from "@/components/pages/OverviewPage";
@@ -298,6 +307,7 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
   const [orderDate, setOrderDate] = useState(order?.date || dateOffset(0));
   const [notes, setNotes] = useState(order?.notes || "");
   const [status, setStatus] = useState(order?.status || "Pending");
+  const [isSaving, setIsSaving] = useState(false);
   const [items, setItems] = useState(
     order?.items?.map((item) => ({ variantId: item.variantId, quantity: item.quantity })) || [
       { variantId: "", quantity: 1 },
@@ -325,7 +335,7 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
     setErrors((current) => ({ ...current, items: "" }));
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     const nextErrors = {};
     const selectedShop = shops.find((shop) => shop.id === shopId);
@@ -360,33 +370,39 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
-    onSave({
-      id: order?.id,
-      shopId,
-      date: orderDate,
-      notes: notes.trim(),
-      status: isAdmin ? status : order?.status || "Pending",
-      whatsappStatus: order?.whatsappStatus || "Not sent",
-      createdBy: order?.createdBy || "Aarav Patel",
-      items: items.map((item) => {
-        const variant = variants.find((entry) => entry.id === item.variantId);
-        const product = products.find((entry) =>
-          entry.variants.some((option) => option.id === item.variantId),
-        );
-        return {
-          id:
-            order?.items.find((existing) => existing.variantId === item.variantId)?.id ||
-            `${item.variantId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          productId: product?.id,
-          productName: variant.productName,
-          variantId: variant.id,
-          variantLabel: variant.label,
-          unit: variant.unit,
-          weight: Number(variant.weight || 0),
-          quantity: Number(item.quantity),
-        };
-      }),
-    });
+    setIsSaving(true);
+    try {
+      await onSave({
+        id: order?.id,
+        databaseId: order?.databaseId,
+        shopId,
+        date: orderDate,
+        notes: notes.trim(),
+        status: isAdmin ? status : order?.status || "Pending",
+        whatsappStatus: order?.whatsappStatus || "Not sent",
+        createdBy: order?.createdBy || "Local OMS",
+        items: items.map((item) => {
+          const variant = variants.find((entry) => entry.id === item.variantId);
+          const product = products.find((entry) =>
+            entry.variants.some((option) => option.id === item.variantId),
+          );
+          return {
+            id:
+              order?.items.find((existing) => existing.variantId === item.variantId)?.id ||
+              `${item.variantId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            productId: product?.id,
+            productName: variant.productName,
+            variantId: variant.id,
+            variantLabel: variant.label,
+            unit: variant.unit,
+            weight: Number(variant.weight || 0),
+            quantity: Number(item.quantity),
+          };
+        }),
+      });
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -485,8 +501,10 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
           </label>
 
           <div className="flex justify-end gap-2 border-t border-[#edf0ec] pt-4">
-            <button type="button" className="button-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="button-primary"><Check size={15} />{order ? "Save changes" : "Save order"}</button>
+            <button type="button" className="button-secondary" onClick={onClose} disabled={isSaving}>Cancel</button>
+            <button type="submit" className="button-primary" disabled={isSaving}>
+              <Check size={15} />{isSaving ? "Saving…" : order ? "Save changes" : "Save order"}
+            </button>
           </div>
         </form>
       </div>
@@ -496,6 +514,7 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
 
 function SimpleDialog({ type, shops, products, onClose, onSave }) {
   const isShop = type === "shop";
+  const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState(
     isShop
       ? { name: "", owner: "", phone: "", whatsapp: "", address: "" }
@@ -518,7 +537,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
     setErrors((current) => ({ ...current, variants: "" }));
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     const nextErrors = {};
     if (isShop) {
@@ -585,7 +604,12 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
-    onSave(form);
+    setIsSaving(true);
+    try {
+      await onSave(form);
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -698,8 +722,10 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
           )}
         </div>
         <div className="mt-5 flex justify-end gap-2 border-t border-[#edf0ec] pt-4">
-          <button type="button" className="button-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" className="button-primary"><Plus size={15} />Add {isShop ? "shop" : "product"}</button>
+          <button type="button" className="button-secondary" onClick={onClose} disabled={isSaving}>Cancel</button>
+          <button type="submit" className="button-primary" disabled={isSaving}>
+            <Plus size={15} />{isSaving ? "Saving…" : `Add ${isShop ? "shop" : "product"}`}
+          </button>
         </div>
       </form>
     </div>
@@ -723,120 +749,170 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
 
+  function showToast(message, type = "success") {
+    setToast({ message, type });
+  }
+
   useEffect(() => {
     if (!toast) return undefined;
-    const timeout = window.setTimeout(() => setToast(""), 3200);
+    const timeout = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  function saveOrder(order) {
-    const existing = Boolean(order.id);
-    const savedOrder = {
-      ...order,
-      id: order.id || `ORD-${String(Date.now()).slice(-6)}`,
-    };
-    updateDemo((current) => ({
-      ...current,
-      orders: existing
-        ? current.orders.map((entry) => entry.id === order.id ? savedOrder : entry)
-        : [savedOrder, ...current.orders],
-    }));
-    setOrderDialog(null);
-    setToast(existing ? "Order updated successfully" : "New order saved successfully");
+  useEffect(() => {
+    void loadDatabaseData();
+  }, []);
+
+  async function saveOrder(order) {
+    const existing = Boolean(order.databaseId);
+    try {
+      const saved = await omsRequest(
+        existing ? `orders/${encodeURIComponent(order.databaseId)}` : "orders",
+        { method: existing ? "PATCH" : "POST", body: orderPayload(order) },
+      );
+      const savedOrder = mapOrder(saved);
+      updateDemo((current) => ({
+        ...current,
+        orders: existing
+          ? current.orders.map((entry) =>
+              entry.databaseId === savedOrder.databaseId ? savedOrder : entry,
+            )
+          : [savedOrder, ...current.orders],
+      }));
+      setOrderDialog(null);
+      showToast(existing ? "Order updated successfully" : "New order saved successfully");
+    } catch (error) {
+      showToast(`Could not save order: ${error.message}`, "error");
+    }
   }
 
-  function deleteOrder(order) {
+  async function deleteOrder(order) {
     if (!window.confirm(`Delete ${order.id}? This cannot be undone.`)) return;
-    updateDemo((current) => ({
-      ...current,
-      orders: current.orders.filter((entry) => entry.id !== order.id),
-    }));
-    setToast(`${order.id} deleted`);
+    try {
+      await omsRequest(`orders/${encodeURIComponent(order.databaseId)}`, { method: "DELETE" });
+      updateDemo((current) => ({
+        ...current,
+        orders: current.orders.filter((entry) => entry.databaseId !== order.databaseId),
+      }));
+      showToast(`${order.id} deleted`);
+    } catch (error) {
+      showToast(`Could not delete order: ${error.message}`, "error");
+    }
   }
 
-  function sendWhatsApp(order, shop) {
+  async function sendWhatsApp(order, shop) {
     if (!shop || !(shop.whatsapp || shop.phone)) {
-      setToast("Add a shop phone number to open WhatsApp");
+      showToast("Add a shop phone number to open WhatsApp", "error");
       return;
     }
     openWhatsApp(order, shop);
-    updateDemo((current) => ({
-      ...current,
-      orders: current.orders.map((entry) =>
-        entry.id === order.id ? { ...entry, whatsappStatus: "Opened" } : entry,
-      ),
-    }));
-    setToast("WhatsApp opened with the order message — send it from WhatsApp");
+    try {
+      const saved = await omsRequest(
+        `orders/${encodeURIComponent(order.databaseId)}/whatsapp`,
+        { method: "PATCH", body: { whatsappStatus: "OPENED" } },
+      );
+      const savedOrder = mapOrder(saved);
+      updateDemo((current) => ({
+        ...current,
+        orders: current.orders.map((entry) =>
+          entry.databaseId === savedOrder.databaseId ? savedOrder : entry,
+        ),
+      }));
+      showToast("WhatsApp opened with the order message — send it from WhatsApp");
+    } catch (error) {
+      showToast(`WhatsApp opened, but its status could not be saved: ${error.message}`, "error");
+    }
   }
 
-  function addShop(form) {
-    updateDemo((current) => ({
-      ...current,
-      shops: [
-        {
-          id: `shop-${Date.now()}`,
+  async function addShop(form) {
+    try {
+      const saved = await omsRequest("shops", {
+        method: "POST",
+        body: {
           name: form.name.trim(),
-          owner: form.owner.trim(),
-          phone: normalizeIndianMobileNumber(form.phone),
-          whatsapp: `91${normalizeIndianMobileNumber(form.whatsapp)}`,
+          ownerName: form.owner.trim(),
+          mobileNumber: normalizeIndianMobileNumber(form.phone),
+          whatsappNumber: normalizeIndianMobileNumber(form.whatsapp),
           address: form.address.trim(),
-          active: true,
+          registrationDate: dateOffset(0),
+          isActive: true,
         },
-        ...current.shops,
-      ],
-    }));
-    setSimpleDialog(null);
-    setToast("Shop added to your directory");
+      });
+      const shop = mapShop(saved);
+      updateDemo((current) => ({ ...current, shops: [shop, ...current.shops] }));
+      setSimpleDialog(null);
+      showToast("Shop added to your directory");
+    } catch (error) {
+      showToast(`Could not add shop: ${error.message}`, "error");
+    }
   }
 
-  function addProduct(form) {
-    const productId = `product-${Date.now()}`;
-    updateDemo((current) => ({
-      ...current,
-      products: [
-        {
-          id: productId,
+  async function addProduct(form) {
+    try {
+      const saved = await omsRequest("products", {
+        method: "POST",
+        body: {
           name: form.name.trim(),
-          color: "green",
-          active: true,
-          variants: form.variants.map((variant, index) => {
+          isActive: true,
+          variants: form.variants.map((variant) => {
             const enteredWeight = Number(variant.weight);
-            const weight = variant.weightUnit === "GM" ? enteredWeight / 1000 : enteredWeight;
-            const label = `${enteredWeight} ${variant.weightUnit}`;
+            const weightGrams = Math.round(
+              (variant.weightUnit === "GM" ? enteredWeight : enteredWeight * 1000),
+            );
             return {
-              id: `variant-${Date.now()}-${index}`,
-              label,
-              weight,
-              unit: variant.unit,
-              active: true,
+              label: `${enteredWeight} ${variant.weightUnit}`,
+              weightGrams,
+              unit: variant.unit.toUpperCase(),
+              isActive: true,
             };
           }),
         },
-        ...current.products,
-      ],
-    }));
-    setSimpleDialog(null);
-    setToast("Product added to your catalog");
+      });
+      const product = mapProduct(saved);
+      updateDemo((current) => ({ ...current, products: [product, ...current.products] }));
+      setSimpleDialog(null);
+      showToast("Product added to your catalog");
+    } catch (error) {
+      showToast(`Could not add product: ${error.message}`, "error");
+    }
   }
 
-  function toggleShop(id) {
-    updateDemo((current) => ({
-      ...current,
-      shops: current.shops.map((shop) =>
-        shop.id === id ? { ...shop, active: !shop.active } : shop,
-      ),
-    }));
-    setToast("Shop status updated");
+  async function toggleShop(id) {
+    const shop = demo.shops.find((entry) => entry.id === id);
+    if (!shop) return;
+    try {
+      const saved = await omsRequest(`shops/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { isActive: !shop.active },
+      });
+      const updatedShop = mapShop(saved);
+      updateDemo((current) => ({
+        ...current,
+        shops: current.shops.map((entry) => entry.id === id ? updatedShop : entry),
+      }));
+      showToast("Shop status updated");
+    } catch (error) {
+      showToast(`Could not update shop status: ${error.message}`, "error");
+    }
   }
 
-  function toggleProduct(id) {
-    updateDemo((current) => ({
-      ...current,
-      products: current.products.map((product) =>
-        product.id === id ? { ...product, active: !product.active } : product,
-      ),
-    }));
-    setToast("Product status updated");
+  async function toggleProduct(id) {
+    const product = demo.products.find((entry) => entry.id === id);
+    if (!product) return;
+    try {
+      const saved = await omsRequest(`products/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { isActive: !product.active },
+      });
+      const updatedProduct = mapProduct(saved);
+      updateDemo((current) => ({
+        ...current,
+        products: current.products.map((entry) => entry.id === id ? updatedProduct : entry),
+      }));
+      showToast("Product status updated");
+    } catch (error) {
+      showToast(`Could not update product status: ${error.message}`, "error");
+    }
   }
 
   const pageTitle = NAV_ITEMS.find((item) => item.id === activePage)?.label || "Overview";
@@ -868,6 +944,35 @@ export default function Home() {
 
   const isAdmin = isAuthenticated && role === "Admin";
 
+  if (demo.connection === "loading") {
+    return (
+      <main className="app-shell flex min-h-screen items-center justify-center bg-[#f7f8f6] px-4 py-8 text-[#263129]">
+        <section
+          role="status"
+          aria-live="polite"
+          className="w-full max-w-[400px] rounded-[24px] border border-[#eee5d8] bg-white px-7 py-9 text-center shadow-[0_20px_60px_-32px_rgba(74,54,30,0.28)] sm:px-9"
+        >
+          <div className="mx-auto flex size-16 items-center justify-center rounded-[20px] bg-[#fff3dc] text-[#c45a16]">
+            <Wheat size={30} strokeWidth={1.8} />
+          </div>
+          <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#bf5a18]">
+            Purvik Gold
+          </p>
+          <h1 className="mt-2 text-xl font-bold tracking-tight text-[#263129]">
+            Loading your workspace
+          </h1>
+          <div
+            role="progressbar"
+            aria-label="Loading workspace"
+            className="mt-6 h-1.5 overflow-hidden rounded-full bg-[#f3eee6]"
+          >
+            <div className="loading-progress h-full rounded-full bg-gradient-to-r from-[#f2a422] to-[#cb5816]" />
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="app-shell min-h-screen bg-[#f7f8f6] text-[#263129]">
       <Sidebar
@@ -889,6 +994,12 @@ export default function Home() {
           onMenu={() => setMobileOpen(true)}
         />
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-7 sm:py-7 lg:px-9">
+          {demo.connection === "error" && (
+            <div role="alert" className="mb-4 flex flex-col gap-3 rounded-xl border border-[#efcaca] bg-[#fff4f3] px-4 py-3 text-xs text-[#8f3535] sm:flex-row sm:items-center sm:justify-between">
+              <span>Database connection failed: {demo.connectionError}</span>
+              <button onClick={() => void loadDatabaseData()} className="button-secondary h-9 px-3 text-xs">Retry</button>
+            </div>
+          )}
           {activePage === "overview" && (
             <OverviewPage
               shops={demo.shops}
@@ -943,7 +1054,7 @@ export default function Home() {
           )}
           <footer className="mt-8 flex flex-col gap-1 border-t border-[#e8ece7] pt-4 text-[9px] text-[#9aa19a] sm:flex-row sm:items-center sm:justify-between">
             <span>© {new Date().getFullYear()} Purvik Gold Order Management</span>
-            <span>{pageTitle} · Sample data saved locally in this browser</span>
+            <span>{pageTitle} · {demo.connection === "connected" ? "Connected to local PostgreSQL" : "Local PostgreSQL data"}</span>
           </footer>
         </div>
       </div>
@@ -973,10 +1084,12 @@ export default function Home() {
         />
       )}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-[#26372c] px-4 py-3 text-[11px] font-medium text-white shadow-xl">
-          <CheckCheck size={15} className="text-[#95d2a4]" />
-          <span>{toast}</span>
-          <button onClick={() => setToast("")} className="ml-1 text-white/60 hover:text-white"><X size={13} /></button>
+        <div className={`fixed bottom-5 left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl px-4 py-3 text-[11px] font-medium text-white shadow-xl ${toast.type === "error" ? "bg-[#8f3535]" : "bg-[#26372c]"}`}>
+          {toast.type === "error"
+            ? <CircleAlert size={15} className="shrink-0 text-[#ffd1cc]" />
+            : <CheckCheck size={15} className="shrink-0 text-[#95d2a4]" />}
+          <span>{toast.message}</span>
+          <button onClick={() => setToast(null)} className="ml-1 shrink-0 text-white/60 hover:text-white"><X size={13} /></button>
         </div>
       )}
     </main>
