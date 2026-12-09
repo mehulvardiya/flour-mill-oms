@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 
 const prisma = new PrismaClient();
 
@@ -37,27 +38,40 @@ const catalog = [
 
 async function main() {
   for (const entry of catalog) {
-    const product = await prisma.product.upsert({
+    const existing = await prisma.product.findUnique({
       where: { name: entry.name },
-      update: {},
-      create: { name: entry.name },
     });
+    const variants = Array.isArray(existing?.variants) ? existing.variants : [];
 
     for (const variant of entry.variants) {
-      await prisma.productVariant.upsert({
-        where: {
-          productId_label: { productId: product.id, label: variant.label },
-        },
-        update: {},
-        create: {
-          ...variant,
-          productId: product.id,
-        },
-      });
+      if (!variants.some((saved) => saved.label === variant.label)) {
+        variants.push({ id: randomUUID(), ...variant, isActive: true });
+      }
     }
+
+    await prisma.product.upsert({
+      where: { name: entry.name },
+      update: { variants },
+      create: { name: entry.name, variants },
+    });
   }
 
-  console.log("Seeded 4 products and their initial packaging options.");
+  const sampleShop = {
+    name: "Shree Ram General Store",
+    ownerName: "Ramesh Patel",
+    mobileNumber: "9876543210",
+    whatsappNumber: "9876543210",
+    address: "12, Main Bazaar, Ahmedabad",
+  };
+  const existingShop = await prisma.shop.findFirst({
+    where: { name: sampleShop.name },
+  });
+
+  if (!existingShop) {
+    await prisma.shop.create({ data: sampleShop });
+  }
+
+  console.log("Seeded the product catalog and one sample shop.");
 }
 
 main()

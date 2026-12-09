@@ -29,7 +29,7 @@ import {
   subscribeToDemo,
   updateDemo,
 } from "@/lib/demo-store";
-import { normalizeIndianMobileNumber } from "@/lib/validation";
+import { normalizeIndianMobileNumber } from "@purvik-gold/shared/phone";
 import { classNames } from "@/components/oms/shared";
 import OverviewPage from "@/components/pages/OverviewPage";
 import OrdersPage from "@/components/pages/OrdersPage";

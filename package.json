@@ -2,31 +2,27 @@
   "name": "purvik-gold-oms",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "shared"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
-    "db:seed": "node prisma/seed.mjs",
-    "db:studio": "prisma studio"
-  },
-  "dependencies": {
-    "@prisma/client": "6.12.0",
-    "lucide-react": "^1.89.0",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "recharts": "^3.11.3",
-    "zod": "^4.6.7"
+    "dev": "npm run dev:frontend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "dev:backend": "npm run dev --workspace backend",
+    "build": "npm run build --workspace frontend",
+    "start": "npm run start --workspace frontend",
+    "start:backend": "npm run start --workspace backend",
+    "lint": "eslint frontend/src backend/src",
+    "db:generate": "npm run db:generate --workspace backend",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "db:deploy": "npm run db:deploy --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend",
+    "db:studio": "npm run db:studio --workspace backend"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.5.1",
-    "prisma": "6.12.0",
-    "tailwindcss": "4.3.3"
+    "eslint-config-next": "16.5.1"
   }
 }
