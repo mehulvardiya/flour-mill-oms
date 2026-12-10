@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { normalizeIndianMobileNumber } from "@purvik-gold/shared/phone";
 import { parsePagination, validationError } from "../lib/api.js";
-import { prisma } from "../lib/prisma.js";
+import { query } from "../lib/db.js";
 import { shopInputSchema, shopUpdateSchema } from "../lib/validation.js";
 
 const router = Router();
@@ -12,29 +13,19 @@ router.get("/", async (request, response) => {
   if (!pagination) return;
 
   const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
-  const where = search
-    ? {
-        OR: [
-          { name: { contains: search, mode: "insensitive" } },
-          { ownerName: { contains: search, mode: "insensitive" } },
-          { mobileNumber: { contains: search } },
-        ],
-      }
-    : {};
+  const pattern = search ? `%${search}%` : null;
   const [data, total] = await Promise.all([
-    prisma.shop.findMany({
-      where,
-      include: { _count: { select: { orders: true } } },
-      orderBy: { name: "asc" },
-      take: pagination.take,
-      skip: pagination.skip,
-    }),
-    prisma.shop.count({ where }),
+    query(`SELECT s.*, (SELECT count(*)::int FROM "Order" o WHERE o."shopId" = s.id) AS order_count
+      FROM "Shop" s
+      WHERE ($1::text IS NULL OR s.name ILIKE $1 OR s."ownerName" ILIKE $1 OR s."mobileNumber" ILIKE $1)
+      ORDER BY s.name ASC LIMIT $2 OFFSET $3`, [pattern, pagination.take, pagination.skip]),
+    query(`SELECT count(*)::int AS total FROM "Shop" s
+      WHERE ($1::text IS NULL OR s.name ILIKE $1 OR s."ownerName" ILIKE $1 OR s."mobileNumber" ILIKE $1)`, [pattern]),
   ]);
 
   return response.json({
-    data,
-    pagination: { limit: pagination.take, offset: pagination.skip, total },
+    data: data.rows.map(({ order_count, ...shop }) => ({ ...shop, _count: { orders: order_count } })),
+    pagination: { limit: pagination.take, offset: pagination.skip, total: total.rows[0].total },
   });
 });
 
@@ -43,12 +34,11 @@ router.post("/", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const input = result.data;
-  const shop = await prisma.shop.create({
-    data: {
-      ...input,
-      mobileNumber: normalizeIndianMobileNumber(input.mobileNumber),
-    },
-  });
+  const { rows: [shop] } = await query(`INSERT INTO "Shop"
+    (id, name, "ownerName", "mobileNumber", address, "registrationDate", "isActive", "updatedAt")
+    VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING *`,
+  [randomUUID(), input.name, input.ownerName, normalizeIndianMobileNumber(input.mobileNumber),
+    input.address, input.registrationDate, input.isActive]);
 
   return response.status(201).json({ data: shop });
 });
@@ -60,13 +50,8 @@ router.patch("/:id", async (request, response) => {
   const result = shopUpdateSchema.safeParse(request.body);
   if (!result.success) return validationError(response, result.error);
 
-  const shop = await prisma.shop.update({
-    where: { id: id.data },
-    data: result.data,
-  }).catch((error) => {
-    if (error.code === "P2025") return null;
-    throw error;
-  });
+  const { rows: [shop] } = await query(`UPDATE "Shop" SET "isActive" = $2, "updatedAt" = now()
+    WHERE id = $1 RETURNING *`, [id.data, result.data.isActive]);
   if (!shop) return response.status(404).json({ error: "Shop not found." });
   return response.json({ data: shop });
 });

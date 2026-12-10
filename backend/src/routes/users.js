@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { parsePagination, validationError } from "../lib/api.js";
 import { hashPassword } from "../lib/password.js";
-import { prisma } from "../lib/prisma.js";
+import { query } from "../lib/db.js";
 import {
   userInputSchema,
   userPasswordResetSchema,
@@ -16,26 +17,14 @@ router.get("/", async (request, response) => {
   if (!pagination) return;
 
   const [data, total] = await Promise.all([
-    prisma.user.findMany({
-      where: { role: "USER" },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        isActive: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: "desc" },
-      take: pagination.take,
-      skip: pagination.skip,
-    }),
-    prisma.user.count({ where: { role: "USER" } }),
+    query(`SELECT id, name, email, role, "isActive", "createdAt" FROM "User"
+      WHERE role = 'USER' ORDER BY "createdAt" DESC LIMIT $1 OFFSET $2`, [pagination.take, pagination.skip]),
+    query(`SELECT count(*)::int AS total FROM "User" WHERE role = 'USER'`),
   ]);
 
   return response.json({
-    data,
-    pagination: { limit: pagination.take, offset: pagination.skip, total },
+    data: data.rows,
+    pagination: { limit: pagination.take, offset: pagination.skip, total: total.rows[0].total },
   });
 });
 
@@ -44,20 +33,9 @@ router.post("/", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const { password, ...userData } = result.data;
-  const user = await prisma.user.create({
-    data: {
-      ...userData,
-      passwordHash: await hashPassword(password),
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      isActive: true,
-      createdAt: true,
-    },
-  });
+  const { rows: [user] } = await query(`INSERT INTO "User" (id, name, email, "passwordHash", role, "updatedAt")
+    VALUES ($1, $2, $3, $4, $5, now()) RETURNING id, name, email, role, "isActive", "createdAt"`,
+  [randomUUID(), userData.name, userData.email, await hashPassword(password), userData.role]);
 
   return response.status(201).json({ data: user });
 });
@@ -69,23 +47,10 @@ router.patch("/:id", async (request, response) => {
   const result = userStatusUpdateSchema.safeParse(request.body);
   if (!result.success) return validationError(response, result.error);
 
-  const update = await prisma.user.updateMany({
-    where: { id: id.data, role: "USER" },
-    data: result.data,
-  });
-  if (update.count === 0) return response.status(404).json({ error: "User not found." });
-
-  const user = await prisma.user.findUnique({
-    where: { id: id.data },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      isActive: true,
-      createdAt: true,
-    },
-  });
+  const { rows: [user] } = await query(`UPDATE "User" SET "isActive" = $2, "updatedAt" = now()
+    WHERE id = $1 AND role = 'USER'
+    RETURNING id, name, email, role, "isActive", "createdAt"`, [id.data, result.data.isActive]);
+  if (!user) return response.status(404).json({ error: "User not found." });
   return response.json({ data: user });
 });
 
@@ -97,11 +62,9 @@ router.patch("/:id/password", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const passwordHash = await hashPassword(result.data.password);
-  const update = await prisma.user.updateMany({
-    where: { id: id.data, role: "USER" },
-    data: { passwordHash },
-  });
-  if (update.count === 0) return response.status(404).json({ error: "User not found." });
+  const { rowCount } = await query(`UPDATE "User" SET "passwordHash" = $2, "updatedAt" = now()
+    WHERE id = $1 AND role = 'USER'`, [id.data, passwordHash]);
+  if (rowCount === 0) return response.status(404).json({ error: "User not found." });
 
   return response.json({ data: { id: id.data, passwordReset: true } });
 });

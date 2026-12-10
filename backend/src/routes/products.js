@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { parsePagination, validationError } from "../lib/api.js";
-import { prisma } from "../lib/prisma.js";
+import { query } from "../lib/db.js";
 import { productInputSchema, productUpdateSchema } from "../lib/validation.js";
 
 const router = Router();
@@ -12,22 +12,16 @@ router.get("/", async (request, response) => {
   if (!pagination) return;
 
   const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
-  const where = search
-    ? { name: { contains: search, mode: "insensitive" } }
-    : {};
+  const pattern = search ? `%${search}%` : null;
   const [data, total] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      orderBy: { name: "asc" },
-      take: pagination.take,
-      skip: pagination.skip,
-    }),
-    prisma.product.count({ where }),
+    query(`SELECT * FROM "Product" WHERE ($1::text IS NULL OR name ILIKE $1)
+      ORDER BY name ASC LIMIT $2 OFFSET $3`, [pattern, pagination.take, pagination.skip]),
+    query('SELECT count(*)::int AS total FROM "Product" WHERE ($1::text IS NULL OR name ILIKE $1)', [pattern]),
   ]);
 
   return response.json({
-    data,
-    pagination: { limit: pagination.take, offset: pagination.skip, total },
+    data: data.rows,
+    pagination: { limit: pagination.take, offset: pagination.skip, total: total.rows[0].total },
   });
 });
 
@@ -36,17 +30,10 @@ router.post("/", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const input = result.data;
-  const product = await prisma.product.create({
-    data: {
-      name: input.name,
-      description: input.description,
-      isActive: input.isActive,
-      variants: input.variants.map((variant) => ({
-        id: randomUUID(),
-        ...variant,
-      })),
-    },
-  });
+  const variants = input.variants.map((variant) => ({ id: randomUUID(), ...variant }));
+  const { rows: [product] } = await query(`INSERT INTO "Product" (id, name, description, "isActive", variants, "updatedAt")
+    VALUES ($1, $2, $3, $4, $5::jsonb, now()) RETURNING *`,
+  [randomUUID(), input.name, input.description ?? null, input.isActive, JSON.stringify(variants)]);
 
   return response.status(201).json({ data: product });
 });
@@ -58,13 +45,8 @@ router.patch("/:id", async (request, response) => {
   const result = productUpdateSchema.safeParse(request.body);
   if (!result.success) return validationError(response, result.error);
 
-  const product = await prisma.product.update({
-    where: { id: id.data },
-    data: result.data,
-  }).catch((error) => {
-    if (error.code === "P2025") return null;
-    throw error;
-  });
+  const { rows: [product] } = await query(`UPDATE "Product" SET "isActive" = $2, "updatedAt" = now()
+    WHERE id = $1 RETURNING *`, [id.data, result.data.isActive]);
   if (!product) return response.status(404).json({ error: "Product not found." });
   return response.json({ data: product });
 });

@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { timingSafeEqual } from "node:crypto";
 
 export function requireApiKey(request, response, next) {
@@ -56,17 +55,13 @@ export function validationError(response, error) {
 export function handleApiError(error, request, response, next) {
   if (response.headersSent) return next(error);
 
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") {
-      return response.status(409).json({ error: "A record with that value already exists." });
-    }
-
-    if (error.code === "P2003") {
-      return response.status(400).json({ error: "A related record does not exist." });
-    }
+  if (error.code === "23505") {
+    return response.status(409).json({ error: "A record with that value already exists." });
   }
-
-  if (error instanceof Prisma.PrismaClientInitializationError) {
+  if (error.code === "23503") {
+    return response.status(400).json({ error: "A related record does not exist." });
+  }
+  if (["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND"].includes(error.code)) {
     console.error("Database connection failed:", error.message);
     return response.status(503).json({
       error: "Database unavailable. Check PostgreSQL and DATABASE_URL.",

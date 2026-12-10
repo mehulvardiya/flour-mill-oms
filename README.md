@@ -1,11 +1,11 @@
 # Purvik Gold Order Management System
 
-A responsive order-management application with a Next.js frontend and a separate Express/Prisma API backed by local PostgreSQL.
+A responsive order-management application with a Next.js frontend and a separate Express API using the node-postgres (`pg`) driver with local PostgreSQL.
 
 ## Project structure
 
 - `frontend/` — Next.js App Router UI and static assets.
-- `backend/` — Express REST API, Prisma schema, migrations, and seed script.
+- `backend/` — Express REST API, PostgreSQL SQL migrations, and seed script.
 - `shared/` — small shared utilities used by both applications.
 - PostgreSQL data files are stored outside this repository in `%LOCALAPPDATA%\PurvikGold\postgres-data`.
 - Database credentials belong in the ignored `backend/.env`. The frontend's server-side API proxy uses the backend API key from the ignored `frontend/.env.local`; the key is never sent to the browser.
@@ -29,10 +29,9 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Copy [`frontend/.env.example`](./frontend/.env.example) to `frontend/.env.local`, then set `BACKEND_API_KEY` to the same value as `OMS_API_KEY` in `backend/.env`. Set `OMS_SESSION_SECRET` to a separate random secret of at least 32 bytes; generate each secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep both values server-side; do not rename them to `NEXT_PUBLIC_*` variables.
 
-The local PostgreSQL 17 database is already created, migrated, and seeded on this Windows machine. Apply future schema migrations and seed the catalog with:
+The local PostgreSQL 17 database is already created and contains the current application data. Apply SQL migrations and optionally run the no-op demo seed command with:
 
 ```bash
-npm run db:generate
 npm run db:migrate
 npm run db:seed
 ```
@@ -44,7 +43,7 @@ npm run dev:backend
 npm run dev:frontend
 ```
 
-The backend listens only on `127.0.0.1:4000`; the frontend is available at [http://localhost:3000](http://localhost:3000) and also binds only to loopback. `npm run dev` starts the frontend only. Other scripts include `npm run build`, `npm run start:backend`, `npm run db:deploy`, and `npm run db:studio`.
+The backend listens only on `127.0.0.1:4000`; the frontend is available at [http://localhost:3000](http://localhost:3000) and also binds only to loopback. `npm run dev` starts the frontend only. Other scripts include `npm run build`, `npm run start:backend`, and `npm run db:deploy`.
 
 The current PostgreSQL installation is per-user under `%LOCALAPPDATA%\Programs\PostgreSQL\17\pgsql` and runs as a local process, not a Windows service. After a computer restart, start it from PowerShell:
 
@@ -59,7 +58,7 @@ Stop it when needed with `& (Join-Path $pgBin 'pg_ctl.exe') -D $dataDir stop -m 
 
 ## Database
 
-Prisma uses PostgreSQL and creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. WhatsApp-related Shop and Order columns were removed by migrations `0006` and `0007`. Older WhatsApp log entries and activity-log records are not retained by the consolidation migration.
+The backend connects directly to PostgreSQL through `pg`; there is no ORM. It creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. SQL migrations live in `backend/db/migrations` and are applied automatically at backend startup or with `npm run db:migrate`. The first migration detects an existing four-table installation and records it as the baseline without changing or deleting its data.
 
 The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. The `User` table stores admin and normal-user login accounts; orders do not have a user relation.
 

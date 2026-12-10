@@ -1,6 +1,7 @@
 import express from "express";
 import { handleApiError, requireApiKey } from "./lib/api.js";
-import { prisma } from "./lib/prisma.js";
+import { pool } from "./lib/db.js";
+import { migrateDatabase } from "./lib/migrate.js";
 import auth from "./routes/auth.js";
 import bootstrap from "./routes/bootstrap.js";
 import orders from "./routes/orders.js";
@@ -20,7 +21,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", async (_request, response) => {
-  await prisma.$queryRaw`SELECT 1`;
+  await pool.query("SELECT 1");
   return response.json({ status: "ok", database: "connected" });
 });
 
@@ -43,7 +44,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be a valid TCP port.");
 }
 
-await prisma.$connect();
+await pool.query("SELECT 1");
+await migrateDatabase();
 
 const server = app.listen(port, "127.0.0.1", () => {
   console.log(`Backend API listening at http://127.0.0.1:${port}`);
@@ -52,7 +54,7 @@ const server = app.listen(port, "127.0.0.1", () => {
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {
     server.close(async () => {
-      await prisma.$disconnect();
+      await pool.end();
       process.exit(0);
     });
   });

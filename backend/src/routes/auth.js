@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { validationError } from "../lib/api.js";
 import { verifyPassword } from "../lib/password.js";
-import { prisma } from "../lib/prisma.js";
+import { query } from "../lib/db.js";
 import { loginInputSchema } from "../lib/validation.js";
 
 const router = Router();
@@ -11,7 +11,7 @@ router.post("/login", async (request, response) => {
   if (!result.success) return validationError(response, result.error);
 
   const { email, password } = result.data;
-  const user = await prisma.user.findUnique({ where: { email } });
+  const { rows: [user] } = await query('SELECT * FROM "User" WHERE email = $1', [email]);
   if (
     !user ||
     !user.isActive ||
