@@ -5,16 +5,6 @@ const statusLabels = {
   CANCELLED: "Cancelled",
 };
 
-const whatsappStatusLabels = {
-  NOT_SENT: "Not sent",
-  OPENED: "Opened",
-  SENT: "Sent",
-  PENDING: "Pending",
-  DELIVERED: "Delivered",
-  READ: "Read",
-  FAILED: "Failed",
-};
-
 function digitsOnly(value) {
   return String(value || "").replace(/\D/g, "");
 }
@@ -26,12 +16,6 @@ function dateOnly(value) {
 function displayPhone(value) {
   const digits = digitsOnly(value);
   return digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
-}
-
-function displayWhatsApp(value) {
-  const digits = digitsOnly(value);
-  if (!digits) return "";
-  return digits.startsWith("91") && digits.length === 12 ? digits : `91${digits}`;
 }
 
 function displayUnit(value) {
@@ -46,7 +30,6 @@ export function mapShop(shop) {
     name: shop.name,
     owner: shop.ownerName,
     phone: displayPhone(shop.mobileNumber),
-    whatsapp: displayWhatsApp(shop.whatsappNumber),
     address: shop.address,
     registrationDate: dateOnly(shop.registrationDate),
     active: shop.isActive,
@@ -76,10 +59,7 @@ export function mapOrder(order) {
     shopId: order.shopId,
     date: dateOnly(order.orderDate),
     status: statusLabels[order.status] || "Pending",
-    whatsappStatus:
-      whatsappStatusLabels[String(order.whatsappStatus || "NOT_SENT").toUpperCase()] ||
-      String(order.whatsappStatus),
-    createdBy: "Guest order",
+    createdBy: "Order entry",
     notes: order.notes || "",
     items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
       id: item.id,

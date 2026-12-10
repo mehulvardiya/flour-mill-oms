@@ -47,9 +47,6 @@ router.post("/", async (request, response) => {
     data: {
       ...input,
       mobileNumber: normalizeIndianMobileNumber(input.mobileNumber),
-      whatsappNumber: input.whatsappNumber
-        ? normalizeIndianMobileNumber(input.whatsappNumber)
-        : null,
     },
   });
 

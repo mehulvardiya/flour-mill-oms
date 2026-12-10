@@ -3,10 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { parsePagination, validationError } from "../lib/api.js";
 import { prisma } from "../lib/prisma.js";
-import {
-  orderInputSchema,
-  whatsappStatusSchema,
-} from "../lib/validation.js";
+import { orderInputSchema } from "../lib/validation.js";
 
 const router = Router();
 const MAX_DATABASE_INT = 2_147_483_647;
@@ -142,24 +139,6 @@ router.post("/", async (request, response) => {
   });
 
   return response.status(201).json({ data: order });
-});
-
-router.patch("/:id/whatsapp", async (request, response) => {
-  const id = z.string().uuid().safeParse(request.params.id);
-  if (!id.success) return response.status(400).json({ error: "Order ID must be a valid UUID." });
-
-  const result = whatsappStatusSchema.safeParse(request.body);
-  if (!result.success) return validationError(response, result.error);
-
-  const existing = await prisma.order.findUnique({ where: { id: id.data } });
-  if (!existing) return response.status(404).json({ error: "Order not found." });
-
-  const order = await prisma.order.update({
-    where: { id: id.data },
-    data: { whatsappStatus: result.data.whatsappStatus },
-    include: orderInclude(),
-  });
-  return response.json({ data: order });
 });
 
 router.patch("/:id", async (request, response) => {

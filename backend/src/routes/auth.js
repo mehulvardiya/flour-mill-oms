@@ -15,7 +15,6 @@ router.post("/login", async (request, response) => {
   if (
     !user ||
     !user.isActive ||
-    user.role !== "ADMIN" ||
     !(await verifyPassword(password, user.passwordHash))
   ) {
     return response.status(401).json({ error: "Username or password is incorrect." });

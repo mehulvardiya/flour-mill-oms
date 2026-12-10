@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const backendUrl = process.env.BACKEND_API_URL || "http://127.0.0.1:4000";
-const sessionCookie = "oms_admin_session";
+const sessionCookie = "oms_session";
 const sessionDurationSeconds = 8 * 60 * 60;
 
 const allowedRoutes = new Map([
@@ -9,6 +9,7 @@ const allowedRoutes = new Map([
   ["bootstrap", new Set(["GET"])],
   ["shops", new Set(["GET", "POST"])],
   ["products", new Set(["GET", "POST"])],
+  ["users", new Set(["GET", "POST"])],
   ["orders", new Set(["GET", "POST"])],
 ]);
 
@@ -25,17 +26,23 @@ function isAllowedRoute(path, method) {
       (id === "logout" && method === "POST")
     );
   }
+  if (resource === "users" && path.length === 1) return methods.has(method);
   if (path.length === 2 && id && /^[0-9a-f-]{36}$/i.test(id)) {
     if (resource === "orders") return ["PATCH", "DELETE"].includes(method);
+    if (resource === "users") return method === "PATCH";
     return ["shops", "products"].includes(resource) && method === "PATCH";
   }
-  return (
-    resource === "orders" &&
+  if (
+    resource === "users" &&
     path.length === 3 &&
+    id &&
     /^[0-9a-f-]{36}$/i.test(id) &&
-    action === "whatsapp" &&
+    action === "password" &&
     method === "PATCH"
-  );
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function getSessionSecret() {
@@ -52,7 +59,7 @@ function getCookie(request, name) {
   return value ? value.slice(prefix.length) : "";
 }
 
-function readAdminSession(request, secret) {
+function readSession(request, secret) {
   const [encodedPayload, providedSignature, ...extra] = getCookie(request, sessionCookie).split(".");
   if (!encodedPayload || !providedSignature || extra.length > 0) return null;
 
@@ -70,7 +77,7 @@ function readAdminSession(request, secret) {
   try {
     const session = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
     if (
-      session.role !== "ADMIN" ||
+      !["ADMIN", "USER"].includes(session.role) ||
       typeof session.userId !== "string" ||
       typeof session.name !== "string" ||
       typeof session.email !== "string" ||
@@ -91,7 +98,7 @@ function readAdminSession(request, secret) {
   }
 }
 
-function createAdminSession(user, secret) {
+function createSession(user, secret) {
   const payload = Buffer.from(JSON.stringify({
     userId: user.id,
     name: user.name,
@@ -154,19 +161,26 @@ async function proxy(request, context) {
 
   if (resource === "auth" && id === "session") {
     return Response.json(
-      { data: readAdminSession(request, secret) },
+      { data: readSession(request, secret) },
       { headers: { "cache-control": "no-store" } },
     );
   }
 
-  const adminSession = readAdminSession(request, secret);
+  const session = readSession(request, secret);
+  const isAdmin = session?.role === "ADMIN";
   const requiresAdmin =
     (["shops", "products"].includes(resource) && method !== "GET") ||
-    (resource === "orders" && method === "DELETE");
-  if (requiresAdmin && !adminSession) {
+    (resource === "users" && method !== "GET") ||
+    (resource === "orders" && ["PATCH", "DELETE"].includes(method));
+  if (requiresAdmin && !isAdmin) {
     return Response.json({ error: "Administrator sign-in is required for this action." }, { status: 403 });
   }
-
+  if (resource === "users" && !isAdmin) {
+    return Response.json({ error: "Administrator sign-in is required to manage users." }, { status: 403 });
+  }
+  if (resource === "orders" && method === "POST" && !session) {
+    return Response.json({ error: "Please sign in to place an order." }, { status: 401 });
+  }
   const apiKey = process.env.BACKEND_API_KEY;
   if (!apiKey || apiKey.length < 32) {
     return Response.json(
@@ -193,8 +207,8 @@ async function proxy(request, context) {
     });
     if (resource === "auth" && id === "login" && upstream.ok) {
       const payload = await upstream.json();
-      if (payload.data?.role !== "ADMIN") {
-        return Response.json({ error: "Administrator sign-in failed." }, { status: 502 });
+      if (!["ADMIN", "USER"].includes(payload.data?.role)) {
+        return Response.json({ error: "Sign-in failed." }, { status: 502 });
       }
 
       return Response.json(payload, {
@@ -202,7 +216,7 @@ async function proxy(request, context) {
         headers: {
           "cache-control": "no-store",
           "set-cookie": sessionCookieHeader(
-            createAdminSession(payload.data, secret),
+            createSession(payload.data, secret),
             request,
             sessionDurationSeconds,
           ),

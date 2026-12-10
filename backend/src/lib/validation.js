@@ -13,7 +13,6 @@ export const shopInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
   ownerName: z.string().trim().min(2).max(120),
   mobileNumber: phoneNumber,
-  whatsappNumber: phoneNumber.optional().or(z.literal("")),
   address: z.string().trim().min(5).max(500),
   registrationDate: z.coerce.date(),
   isActive: z.boolean().default(true),
@@ -41,16 +40,20 @@ export const productUpdateSchema = z.object({
   isActive: z.boolean(),
 }).strict();
 
-export const whatsappStatusSchema = z.object({
-  whatsappStatus: z.enum(["NOT_SENT", "OPENED", "SENT", "DELIVERED", "READ", "FAILED"]),
-}).strict();
-
 export const userInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  email: z.string().trim().email().max(254),
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
   password: z.string().min(12).max(128),
-  role: z.literal("ADMIN").default("ADMIN"),
+  role: z.literal("USER").default("USER"),
 });
+
+export const userStatusUpdateSchema = z.object({
+  isActive: z.boolean(),
+}).strict();
+
+export const userPasswordResetSchema = z.object({
+  password: z.string().min(12).max(128),
+}).strict();
 
 export const loginInputSchema = z.object({
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),

@@ -16,14 +16,11 @@ import {
   ShieldCheck,
   Store,
   Trash2,
+  Users,
   Wheat,
   X,
 } from "lucide-react";
-import {
-  dateOffset,
-  formatDate,
-  getOrderTotals,
-} from "@/lib/demo-data";
+import { dateOffset } from "@/lib/demo-data";
 import {
   getDemoServerSnapshot,
   getDemoSnapshot,
@@ -45,6 +42,7 @@ import OrdersPage from "@/components/pages/OrdersPage";
 import ShopsPage from "@/components/pages/ShopsPage";
 import ProductsPage from "@/components/pages/ProductsPage";
 import ReportsPage from "@/components/pages/ReportsPage";
+import UsersPage from "@/components/pages/UsersPage";
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -52,6 +50,7 @@ const NAV_ITEMS = [
   { id: "shops", label: "Shops", icon: Store },
   { id: "products", label: "Products", icon: Boxes },
   { id: "reports", label: "Reports", icon: BarChart3 },
+  { id: "users", label: "Users", icon: Users, adminOnly: true },
 ];
 
 function isValidDate(value) {
@@ -74,32 +73,7 @@ function FieldError({ id, children }) {
   return <p id={id} role="alert" className="mt-1 text-[11px] font-medium text-[#ad3e45]">{children}</p>;
 }
 
-function getOrderMessage(order, shop) {
-  const lines = order.items.map(
-    (item, index) =>
-      `${index + 1}. ${item.productName} ${item.variantLabel} - ${item.quantity} ${item.unit}${item.quantity > 1 ? "s" : ""}`,
-  );
-  const total = getOrderTotals(order);
-  return [
-    `Hello ${shop?.name || "there"},`,
-    "",
-    `Your order details for ${formatDate(order.date)}:`,
-    "",
-    ...lines,
-    "",
-    `Total: ${total.quantity} items · ${total.weight.toFixed(1)} kg`,
-    "",
-    "Thank you!",
-  ].join("\n");
-}
-
-function openWhatsApp(order, shop) {
-  const number = (shop?.whatsapp || shop?.phone || "").replace(/\D/g, "");
-  const url = `https://wa.me/${number}?text=${encodeURIComponent(getOrderMessage(order, shop))}`;
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function Sidebar({ activePage, onNavigate, mobileOpen, setMobileOpen }) {
+function Sidebar({ activePage, onNavigate, mobileOpen, setMobileOpen, isAdmin }) {
   return (
     <>
       {mobileOpen && (
@@ -146,7 +120,7 @@ function Sidebar({ activePage, onNavigate, mobileOpen, setMobileOpen }) {
 
         <div className="mt-9">
           <nav className="space-y-1">
-            {NAV_ITEMS.map(({ id, label, icon: Icon, badge }) => (
+            {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map(({ id, label, icon: Icon, badge }) => (
               <button
                 key={id}
                 onClick={() => {
@@ -205,14 +179,16 @@ function Topbar({
         <span className="font-semibold text-[#38433a]">{title}</span>
       </div>
       <div className="ml-auto flex items-center gap-2.5">
-        <button
-          onClick={onNewOrder}
-          className="app-order-button inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-[13px] font-semibold text-white transition"
-        >
-          <Plus size={15} strokeWidth={2.2} />
-          <span className="hidden md:inline">New order</span>
-          <span className="md:hidden">Order</span>
-        </button>
+        {isAuthenticated && (
+          <button
+            onClick={onNewOrder}
+            className="app-order-button inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-[13px] font-semibold text-white transition"
+          >
+            <Plus size={15} strokeWidth={2.2} />
+            <span className="hidden md:inline">New order</span>
+            <span className="md:hidden">Order</span>
+          </button>
+        )}
         {isAuthenticated ? (
           <div className="relative shrink-0">
             <button
@@ -289,9 +265,9 @@ function LoginDialog({ onSignIn, onClose }) {
               Purvik Gold
             </p>
             <h2 id="login-title" className="mt-2 text-xl font-bold text-[#38291c]">
-              Admin login
+              Sign in
             </h2>
-            <p className="mt-1 text-sm text-[#796957]">Sign in to manage the system.</p>
+            <p className="mt-1 text-sm text-[#796957]">Sign in to continue to your account.</p>
           </div>
           <button
             type="button"
@@ -335,7 +311,7 @@ function LoginDialog({ onSignIn, onClose }) {
           </button>
         </form>
         <p className="mt-5 text-xs leading-5 text-[#8b7864]">
-          Sign in with your administrator username and password.
+          User and admin accounts can sign in here.
         </p>
       </section>
     </div>
@@ -419,7 +395,6 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
         date: orderDate,
         notes: notes.trim(),
         status: isAdmin ? status : order?.status || "Pending",
-        whatsappStatus: order?.whatsappStatus || "Not sent",
         items: items.map((item) => {
           const variant = variants.find((entry) => entry.id === item.variantId);
           const product = products.find((entry) =>
@@ -556,7 +531,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState(
     isShop
-      ? { name: "", owner: "", phone: "", whatsapp: "", address: "" }
+      ? { name: "", owner: "", phone: "", address: "" }
       : { name: "", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
   );
   const [errors, setErrors] = useState({});
@@ -583,7 +558,6 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
       const name = form.name.trim();
       const owner = form.owner.trim();
       const phoneDigits = normalizeIndianMobileNumber(form.phone);
-      const whatsappDigits = normalizeIndianMobileNumber(form.whatsapp);
       const address = form.address.trim();
       if (name.length < 2 || name.length > 80) {
         nextErrors.name = "Shop name must be between 2 and 80 characters.";
@@ -595,9 +569,6 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
       }
       if (!phoneDigits) {
         nextErrors.phone = "Use 10 digits starting with 6-9; +91 or a leading 0 is also accepted.";
-      }
-      if (!whatsappDigits) {
-        nextErrors.whatsapp = "Use 10 digits starting with 6-9; +91 or a leading 0 is also accepted.";
       }
       if (address.length < 5 || address.length > 200) {
         nextErrors.address = "Address must be between 5 and 200 characters.";
@@ -671,10 +642,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
             <>
                 <label className="form-field"><span>Shop name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "shop-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={80} required placeholder="e.g. Shree Ram Stores" /><FieldError id="shop-name-error">{errors.name}</FieldError></label>
                 <label className="form-field"><span>Owner name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.owner)} aria-describedby={errors.owner ? "shop-owner-error" : undefined} value={form.owner} onChange={(event) => update("owner", event.target.value)} minLength={2} maxLength={80} required placeholder="Owner's full name" /><FieldError id="shop-owner-error">{errors.owner}</FieldError></label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="form-field"><span>Mobile number <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "shop-phone-error" : undefined} type="tel" inputMode="tel" value={form.phone} onChange={(event) => update("phone", event.target.value)} maxLength={20} required placeholder="98765 43210" /><FieldError id="shop-phone-error">{errors.phone}</FieldError></label>
-                  <label className="form-field"><span>WhatsApp number <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.whatsapp)} aria-describedby={errors.whatsapp ? "shop-whatsapp-error" : undefined} type="tel" inputMode="tel" value={form.whatsapp} onChange={(event) => update("whatsapp", event.target.value)} maxLength={20} required placeholder="91 98765 43210" /><FieldError id="shop-whatsapp-error">{errors.whatsapp}</FieldError></label>
-              </div>
+              <label className="form-field"><span>Mobile number <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "shop-phone-error" : undefined} type="tel" inputMode="tel" value={form.phone} onChange={(event) => update("phone", event.target.value)} maxLength={20} required placeholder="98765 43210" /><FieldError id="shop-phone-error">{errors.phone}</FieldError></label>
                 <label className="form-field"><span>Address <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? "shop-address-error" : undefined} value={form.address} onChange={(event) => update("address", event.target.value)} minLength={5} maxLength={200} required placeholder="Shop address" /><FieldError id="shop-address-error">{errors.address}</FieldError></label>
             </>
           ) : (
@@ -801,21 +769,21 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    async function restoreAdminSession() {
+    async function restoreSession() {
       try {
         const user = await omsRequest("auth/session");
-        if (active && user?.role === "ADMIN") {
-          setRole("Admin");
+        if (active && user) {
+          setRole(user.role === "ADMIN" ? "Admin" : "User");
           setIsAuthenticated(true);
         }
       } catch (error) {
-        if (active) showToast(`Could not restore admin sign-in: ${error.message}`, "error");
+        if (active) showToast(`Could not restore sign-in: ${error.message}`, "error");
       } finally {
         if (active) setAuthReady(true);
       }
     }
 
-    void restoreAdminSession();
+    void restoreSession();
     void loadDatabaseData();
     return () => {
       active = false;
@@ -859,30 +827,6 @@ export default function Home() {
     }
   }
 
-  async function sendWhatsApp(order, shop) {
-    if (!shop || !(shop.whatsapp || shop.phone)) {
-      showToast("Add a shop phone number to open WhatsApp", "error");
-      return;
-    }
-    openWhatsApp(order, shop);
-    try {
-      const saved = await omsRequest(
-        `orders/${encodeURIComponent(order.databaseId)}/whatsapp`,
-        { method: "PATCH", body: { whatsappStatus: "OPENED" } },
-      );
-      const savedOrder = mapOrder(saved);
-      updateDemo((current) => ({
-        ...current,
-        orders: current.orders.map((entry) =>
-          entry.databaseId === savedOrder.databaseId ? savedOrder : entry,
-        ),
-      }));
-      showToast("WhatsApp opened with the order message — send it from WhatsApp");
-    } catch (error) {
-      showToast(`WhatsApp opened, but its status could not be saved: ${error.message}`, "error");
-    }
-  }
-
   async function addShop(form) {
     try {
       const saved = await omsRequest("shops", {
@@ -891,7 +835,6 @@ export default function Home() {
           name: form.name.trim(),
           ownerName: form.owner.trim(),
           mobileNumber: normalizeIndianMobileNumber(form.phone),
-          whatsappNumber: normalizeIndianMobileNumber(form.whatsapp),
           address: form.address.trim(),
           registrationDate: dateOffset(0),
           isActive: true,
@@ -1002,6 +945,11 @@ export default function Home() {
   }
 
   function openOrderEntry() {
+    if (!isAuthenticated) {
+      setLoginOpen(true);
+      showToast("Sign in to place an order.", "error");
+      return;
+    }
     setOrderDialog({ mode: "create" });
   }
 
@@ -1043,6 +991,7 @@ export default function Home() {
         onNavigate={setActivePage}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
+        isAdmin={isAdmin}
       />
       <div className="min-h-screen lg:pl-[252px]">
         <Topbar
@@ -1069,6 +1018,7 @@ export default function Home() {
               products={demo.products}
               orders={demo.orders}
               isAdmin={isAdmin}
+              isAuthenticated={isAuthenticated}
               onNavigate={setActivePage}
               onNewOrder={openOrderEntry}
               onEdit={(order) => setOrderDialog(order)}
@@ -1081,9 +1031,9 @@ export default function Home() {
               shops={demo.shops}
               products={demo.products}
               isAdmin={isAdmin}
+              isAuthenticated={isAuthenticated}
               onEdit={(order) => setOrderDialog(order)}
               onDelete={deleteOrder}
-              onWhatsApp={sendWhatsApp}
               search={search}
               setSearch={setSearch}
             />
@@ -1115,6 +1065,7 @@ export default function Home() {
               isAdmin={isAdmin}
             />
           )}
+          {activePage === "users" && isAdmin && <UsersPage />}
           <footer className="mt-8 flex flex-col gap-1 border-t border-[#e8ece7] pt-4 text-[9px] text-[#9aa19a] sm:flex-row sm:items-center sm:justify-between">
             <span>© {new Date().getFullYear()} Purvik Gold Order Management</span>
             <span>{pageTitle} · {demo.connection === "connected" ? "Connected to local PostgreSQL" : "Local PostgreSQL data"}</span>

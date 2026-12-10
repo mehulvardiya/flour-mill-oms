@@ -1,7 +1,6 @@
 import {
   ArrowUpRight,
   Edit3,
-  MessageCircle,
   Package,
   Trash2,
 } from "lucide-react";
@@ -88,7 +87,6 @@ export function OrderTable({
   shops,
   onEdit,
   onDelete,
-  onWhatsApp,
   isAdmin = true,
   canEdit = isAdmin,
   compact = false,
@@ -96,7 +94,7 @@ export function OrderTable({
   const displayOrders = compact ? orders.slice(0, 5) : orders;
   const showActions = compact
     ? canEdit && Boolean(onEdit)
-    : isAdmin || canEdit || Boolean(onWhatsApp);
+    : isAdmin || canEdit;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[790px] border-collapse text-left">
@@ -107,7 +105,6 @@ export function OrderTable({
             <th className="px-4 py-3 font-semibold">Products</th>
             <th className="px-4 py-3 font-semibold">Total quantity</th>
             <th className="px-4 py-3 font-semibold">Status</th>
-            {!compact && <th className="px-4 py-3 font-semibold">WhatsApp</th>}
             {showActions && <th className="px-4 py-3 font-semibold">Actions</th>}
           </tr>
         </thead>
@@ -134,15 +131,9 @@ export function OrderTable({
                   <p className="mt-1 text-[10px] text-[#989f98]">{totals.quantity} packs / bags</p>
                 </td>
                 <td className="px-4 py-3.5"><StatusPill status={order.status} /></td>
-                {!compact && <td className="px-4 py-3.5"><StatusPill status={order.whatsappStatus || "Not sent"} /></td>}
                 {showActions && (
                   <td className="px-4 py-3.5">
                     <div className="flex items-center gap-1">
-                      {!compact && onWhatsApp && (
-                        <button title="Open WhatsApp message" onClick={() => onWhatsApp(order, shop)} className="rounded-lg p-1.5 text-[#44845e] hover:bg-[#edf5ef]">
-                          <MessageCircle size={15} />
-                        </button>
-                      )}
                       {canEdit && onEdit && (
                         <button title="Edit order" onClick={() => onEdit(order)} className="rounded-lg p-1.5 text-[#758075] hover:bg-[#f1f3f1]">
                           <Edit3 size={14} />

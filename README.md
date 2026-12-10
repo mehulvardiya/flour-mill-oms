@@ -59,9 +59,9 @@ Stop it when needed with `& (Join-Path $pgBin 'pg_ctl.exe') -D $dataDir stop -m 
 
 ## Database
 
-Prisma uses PostgreSQL and creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. The migration retains the latest WhatsApp status on each order. Older WhatsApp log entries and activity-log records are not retained by the consolidation migration.
+Prisma uses PostgreSQL and creates four application tables: `User`, `Shop`, `Product`, and `Order`. Product packaging options are stored in `Product.variants` JSONB; order lines are historical snapshots in `Order.items`. WhatsApp-related Shop and Order columns were removed by migrations `0006` and `0007`. Older WhatsApp log entries and activity-log records are not retained by the consolidation migration.
 
-The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. Only administrator accounts are stored in the `User` table, and orders have no relation to users.
+The seed command is intentionally a no-op so it cannot add sample shops or products. Add your own records in the application. The `User` table stores admin and normal-user login accounts; orders do not have a user relation.
 
 ## REST API
 
@@ -69,19 +69,20 @@ All `/api` endpoints require `Authorization: Bearer <OMS_API_KEY>`. The Next.js 
 
 | Endpoint | Methods | Purpose |
 | --- | --- | --- |
-| `/api/auth/login` | `POST` | Verify an active administrator's username and password |
-| `/api/auth/session` | `GET` | Restore the current admin session |
-| `/api/auth/logout` | `POST` | End the current admin session |
+| `/api/auth/login` | `POST` | Verify an active user's username and password |
+| `/api/auth/session` | `GET` | Restore the current user or admin session |
+| `/api/auth/logout` | `POST` | End the current session |
 | `/api/bootstrap` | `GET` | Load shops, products, and complete order history for the UI |
 | `/api/shops` | `GET`, `POST`, `PATCH` | List/search shops, add a shop, and update active status |
 | `/api/products` | `GET`, `POST`, `PATCH` | List/search products, add packaging options, and update active status |
-| `/api/users` | `GET`, `POST` | List safe administrator fields and create an administrator |
+| `/api/users` | `GET`, `POST` | List normal users and create a normal-user account (admin session required) |
+| `/api/users/:id` | `PATCH` | Activate or deactivate a normal-user account (admin session required) |
+| `/api/users/:id/password` | `PATCH` | Reset a normal user's password (admin session required) |
 | `/api/orders` | `GET`, `POST` | View orders with optional filters and insert an order |
 | `/api/orders/:id` | `PATCH`, `DELETE` | Update or delete an order |
-| `/api/orders/:id/whatsapp` | `PATCH` | Save the click-to-WhatsApp status |
 | `/health` | `GET` | Check API and database readiness |
 
-List endpoints accept `limit` (1-100) and `offset`. Shops and products accept `search`; orders accept `shopId`, `from`, and `to`. Order creation requires existing `shopId` and product variant UUIDs returned from `/api/products`; order entry does not require a user account.
+List endpoints accept `limit` (1-100) and `offset`. Shops and products accept `search`; orders accept `shopId`, `from`, and `to`. Order creation requires an authenticated user and existing `shopId` and product variant UUIDs returned from `/api/products`.
 
 Example requests from a trusted local terminal:
 
@@ -91,12 +92,12 @@ curl -H "Authorization: Bearer $OMS_API_KEY" http://localhost:4000/api/products
 curl -X POST http://localhost:4000/api/users \
   -H "Authorization: Bearer $OMS_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Local Admin","email":"admin@example.com","password":"REPLACE_WITH_A_STRONG_PASSWORD","role":"ADMIN"}'
+  -d '{"name":"Order Entry User","email":"user@example.com","password":"REPLACE_WITH_A_STRONG_PASSWORD","role":"USER"}'
 
 curl -X POST http://localhost:4000/api/shops \
   -H "Authorization: Bearer $OMS_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name":"Shree Ram General Store","ownerName":"Ramesh Patel","mobileNumber":"9876543210","whatsappNumber":"9876543210","address":"12, Main Bazaar, Ahmedabad","registrationDate":"2026-12-09","isActive":true}'
+  -d '{"name":"Shree Ram General Store","ownerName":"Ramesh Patel","mobileNumber":"9876543210","address":"12, Main Bazaar, Ahmedabad","registrationDate":"2026-12-09","isActive":true}'
 
 curl -H "Authorization: Bearer $OMS_API_KEY" \
   "http://localhost:4000/api/orders?limit=50&offset=0"
@@ -104,4 +105,4 @@ curl -H "Authorization: Bearer $OMS_API_KEY" \
 
 To create an order through the API, read IDs from `/api/shops` and `/api/products`, then send `shopId`, `orderDate`, and `items` containing a `variantId` and positive `quantity` to `POST /api/orders`.
 
-The UI reads and writes shops, products, and orders through PostgreSQL only. Older browser-local snapshots are ignored and are not shown or merged. Visitors can view records and place orders without signing in. Admin sign-in checks credentials against an active `ADMIN` user; passwords are stored as scrypt hashes, and admin access is held in an HTTP-only signed cookie for eight hours. Shop/product changes and order deletion require that admin session. Admin logout expires the cookie, clears the browser's site cache, and reloads the app. Keep this setup on the local machine.
+The UI reads and writes shops, products, and orders through PostgreSQL only. Older browser-local snapshots are ignored and are not shown or merged. Visitors can view records without signing in; users and admins must sign in to place orders. Admins can create normal-user accounts, reset their passwords, activate or deactivate them, and manage shops/products; only admins can edit or delete orders. Inactive users cannot sign in. Passwords are stored as scrypt hashes, and signed-in sessions use an HTTP-only cookie for eight hours. Admin logout expires the cookie, clears the browser's site cache, and reloads the app. Keep this setup on the local machine.

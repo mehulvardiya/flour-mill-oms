@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Boxes,
   ClipboardList,
-  Plus,
   Package,
   Store,
   Users,
@@ -38,7 +37,6 @@ export default function OverviewPage({
   orders,
   isAdmin,
   onNavigate,
-  onNewOrder,
   onEdit,
   onDelete,
 }) {
@@ -127,12 +125,6 @@ export default function OverviewPage({
         eyebrow={`${new Intl.DateTimeFormat("en", { weekday: "long" }).format(new Date())}, your operations at a glance`}
         title="Operations overview"
         description="Here’s what’s happening across your flour mill today."
-        action={
-          <button className="button-primary" onClick={onNewOrder}>
-            <Plus size={15} />
-            Create order
-          </button>
-        }
       />
       <Panel className="mt-5 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -253,7 +245,8 @@ export default function OverviewPage({
             shops={shops}
             onEdit={onEdit}
             onDelete={onDelete}
-            canEdit
+            isAdmin={isAdmin}
+            canEdit={isAdmin}
             compact
           />
         </Panel>

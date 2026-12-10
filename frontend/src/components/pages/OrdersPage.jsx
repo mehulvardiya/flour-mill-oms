@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  MessageCircle,
   Truck,
 } from "lucide-react";
 import { Panel, SectionHeading, StatCard, OrderTable } from "@/components/oms/shared";
@@ -15,16 +14,15 @@ export default function OrdersPage({
   shops,
   products,
   isAdmin,
+  isAuthenticated,
   onEdit,
   onDelete,
-  onWhatsApp,
   search,
   setSearch,
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [shopFilter, setShopFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
-  const [whatsappFilter, setWhatsappFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
@@ -44,9 +42,6 @@ export default function OrdersPage({
       const matchesProduct =
         productFilter === "all" ||
         order.items.some((item) => item.productId === productFilter);
-      const matchesWhatsApp =
-        whatsappFilter === "all" ||
-        (order.whatsappStatus || "Not sent") === whatsappFilter;
       const matchesDate =
         (!dateFrom || order.date >= dateFrom) &&
         (!dateTo || order.date <= dateTo);
@@ -55,7 +50,6 @@ export default function OrdersPage({
         matchesStatus &&
         matchesShop &&
         matchesProduct &&
-        matchesWhatsApp &&
         matchesDate
       );
     })
@@ -74,7 +68,6 @@ export default function OrdersPage({
     statusFilter !== "all" ||
     shopFilter !== "all" ||
     productFilter !== "all" ||
-    whatsappFilter !== "all" ||
     dateFrom ||
     dateTo;
 
@@ -83,7 +76,6 @@ export default function OrdersPage({
     setStatusFilter("all");
     setShopFilter("all");
     setProductFilter("all");
-    setWhatsappFilter("all");
     setDateFrom("");
     setDateTo("");
     setPage(1);
@@ -94,11 +86,11 @@ export default function OrdersPage({
       <SectionHeading
         eyebrow="Daily order management"
         title="Orders"
-        description={isAdmin
-          ? "Create, track, and manage shop orders in one place."
-          : "Review, edit, and track shop orders in one place."}
+        description={!isAuthenticated
+          ? "View shop orders and their current status."
+          : "Review and manage shop orders in one place."}
       />
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <StatCard title="Total orders" value={orders.length} note="Across all dates" icon={ClipboardList} />
         <StatCard
           title="Awaiting fulfillment"
@@ -106,13 +98,6 @@ export default function OrdersPage({
           note="Pending and confirmed orders"
           icon={Truck}
           tone="amber"
-        />
-        <StatCard
-          title="WhatsApp delivered"
-          value={orders.filter((order) => order.whatsappStatus === "Delivered" || order.whatsappStatus === "Read").length}
-          note="Message status in this workspace"
-          icon={MessageCircle}
-          tone="blue"
         />
       </div>
       <Panel className="mt-4">
@@ -162,15 +147,6 @@ export default function OrdersPage({
                 {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
               </select>
             </label>
-            <label className="filter-control h-12">
-              <select aria-label="Filter by WhatsApp status" value={whatsappFilter} onChange={(event) => { setWhatsappFilter(event.target.value); setPage(1); }} className="filter-control-input">
-                <option value="all">All WhatsApp statuses</option>
-                <option>Not sent</option>
-                <option>Opened</option>
-                <option>Delivered</option>
-                <option>Read</option>
-              </select>
-            </label>
             <label className="filter-field filter-date-control">
               <input aria-label="From date" type="date" value={dateFrom} max={dateTo || undefined} className={dateFrom ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} />
               {!dateFrom && <span aria-hidden="true" className="filter-date-placeholder">DD-MM-YYYY</span>}
@@ -186,9 +162,8 @@ export default function OrdersPage({
           shops={shops}
           onEdit={onEdit}
           onDelete={onDelete}
-          onWhatsApp={onWhatsApp}
           isAdmin={isAdmin}
-          canEdit
+          canEdit={isAdmin}
         />
         <div className="flex flex-col gap-2 border-t border-[#edf0ec] px-4 py-3 text-[11px] text-[#929a93] sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <span>Showing {firstResult}–{lastResult} of {filteredOrders.length} matching orders</span>

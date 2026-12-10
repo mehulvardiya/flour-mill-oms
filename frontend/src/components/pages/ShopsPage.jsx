@@ -15,7 +15,7 @@ export default function ShopsPage({ shops, orders, isAdmin, onAdd, onToggle, onN
   const filteredShops = shops.filter((shop) => {
     const matchesSearch =
       !query ||
-      [shop.name, shop.owner, shop.phone, shop.whatsapp, shop.address]
+      [shop.name, shop.owner, shop.phone, shop.address]
         .some((value) => value?.toLowerCase().includes(query));
     const matchesStatus =
       statusFilter === "all" ||
