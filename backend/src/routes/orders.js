@@ -39,6 +39,7 @@ async function createOrderItems(db, requestedItems, allowInactive) {
       productId: match.product.id,
       variantId: match.variant.id,
       productName: match.product.name,
+      masterBagWeightGrams: Number(match.product.masterBagWeightGrams) || 30_000,
       variantLabel: match.variant.label,
       unit: match.variant.unit,
       quantity: requestedItem.quantity,

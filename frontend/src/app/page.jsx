@@ -64,7 +64,8 @@ function isValidDate(value) {
   return (
     date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+    date.getUTCDate() === day &&
+    value <= dateOffset(0)
   );
 }
 
@@ -318,15 +319,74 @@ function LoginDialog({ onSignIn, onClose }) {
   );
 }
 
-function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
+function formatWeightInput(value) {
+  return Number(value).toFixed(3).replace(/\.?0+$/, "");
+}
+
+function packageQuantityForWeight(weightKg, packageWeightKg) {
+  const totalGrams = Math.round(Number(weightKg) * 1000);
+  const packageGrams = Math.round(Number(packageWeightKg) * 1000);
+  if (!Number.isFinite(totalGrams) || packageGrams < 1 || totalGrams < packageGrams || totalGrams % packageGrams !== 0) {
+    return null;
+  }
+  return totalGrams / packageGrams;
+}
+
+function roundKgItemUpToWholePackages(item, variant) {
+  if (item.inputMode !== "kg") return item;
+  const requestedGrams = Math.round(Number(item.inputValue) * 1000);
+  const packageGrams = Math.round(Number(variant?.weight || 0) * 1000);
+  if (!Number.isFinite(requestedGrams) || requestedGrams < 1 || packageGrams < 1) return item;
+  const packageCount = Math.max(1, Math.ceil(requestedGrams / packageGrams));
+  return { ...item, inputValue: formatWeightInput(packageCount * packageGrams / 1000) };
+}
+
+function pluralPackageUnit(unit, quantity) {
+  const units = { Bag: ["bag", "bags"], Packet: ["packet", "packets"], Box: ["box", "boxes"] };
+  const labels = units[unit] || [String(unit || "unit").toLowerCase(), `${String(unit || "unit").toLowerCase()}s`];
+  return labels[quantity === 1 ? 0 : 1];
+}
+
+function masterBagCapacityGrams(masterBagWeightGrams) {
+  const value = Number(masterBagWeightGrams);
+  return Number.isSafeInteger(value) && value > 0 ? value : 30_000;
+}
+
+function describeMasterBags(totalGrams, capacityGrams) {
+  if (!Number.isFinite(totalGrams) || totalGrams < 1 || capacityGrams < 1) return "";
+  const fullBags = Math.floor(totalGrams / capacityGrams);
+  const remainderGrams = totalGrams % capacityGrams;
+  const parts = [];
+  if (fullBags > 0) parts.push(`${fullBags} full bag${fullBags === 1 ? "" : "s"}`);
+  if (remainderGrams === capacityGrams / 2) parts.push("half bag");
+  else if (remainderGrams > 0) parts.push(`${formatWeightInput(remainderGrams / 1000)} kg partial bag`);
+  return parts.join(" + ");
+}
+
+function orderItemWeightKg(item, variant) {
+  const value = Number(item.inputValue);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (item.inputMode === "qty") return value * Number(variant?.weight || 0);
+  if (item.inputMode === "bag") return value * masterBagCapacityGrams(variant?.masterBagWeightGrams) / 1000;
+  return value;
+}
+
+function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, onSave }) {
   const [shopId, setShopId] = useState(order?.shopId || shops.find((shop) => shop.active)?.id || "");
-  const [orderDate, setOrderDate] = useState(order?.date || dateOffset(0));
+  const [orderDate, setOrderDate] = useState(order?.date || initialDate || dateOffset(0));
   const [notes, setNotes] = useState(order?.notes || "");
   const [status, setStatus] = useState(order?.status || "Pending");
   const [isSaving, setIsSaving] = useState(false);
   const [items, setItems] = useState(
-    order?.items?.map((item) => ({ variantId: item.variantId, quantity: item.quantity })) || [
-      { variantId: "", quantity: 1 },
+    order?.items?.map((item) => ({
+      variantId: item.variantId,
+      quantity: item.quantity,
+      inputMode: "kg",
+      inputValue: Number(item.weight) > 0
+        ? formatWeightInput(Number(item.weight) * Number(item.quantity))
+        : "",
+    })) || [
+      { variantId: "", quantity: 1, inputMode: "bag", inputValue: "" },
     ],
   );
   const [errors, setErrors] = useState({});
@@ -335,7 +395,11 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
   const variants = availableProducts.flatMap((product) =>
     product.variants
       .filter((variant) => order || variant.active !== false)
-      .map((variant) => ({ ...variant, productName: product.name })),
+      .map((variant) => ({
+        ...variant,
+        productName: product.name,
+        masterBagWeightGrams: product.masterBagWeightGrams,
+      })),
   );
   function updateItem(index, field, value) {
     setItems((current) =>
@@ -351,26 +415,88 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
     setErrors((current) => ({ ...current, items: "" }));
   }
 
+  function roundKgInput(index) {
+    setItems((current) => current.map((item, itemIndex) => {
+      if (itemIndex !== index) return item;
+      const variant = variants.find((entry) => entry.id === item.variantId);
+      return roundKgItemUpToWholePackages(item, variant);
+    }));
+  }
+
+  function updateVariant(index, variantId) {
+    setItems((current) => current.map((item, itemIndex) => {
+      if (itemIndex !== index) return item;
+      return {
+        ...item,
+        variantId,
+        inputMode: "bag",
+        inputValue: "",
+      };
+    }));
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+
+  function setBagInput(index, bagCount) {
+    setItems((current) => current.map((item, itemIndex) => itemIndex === index
+      ? { ...item, inputMode: "bag", inputValue: String(bagCount) }
+      : item));
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+
+  function updateInputMode(index, inputMode) {
+    setItems((current) => current.map((item, itemIndex) => {
+      if (itemIndex !== index) return item;
+      const variant = variants.find((entry) => entry.id === item.variantId);
+      const weightKg = orderItemWeightKg(item, variant);
+      let inputValue = "";
+      if (inputMode === "kg") {
+        inputValue = weightKg > 0 ? formatWeightInput(weightKg) : "";
+      } else if (inputMode === "qty") {
+        const quantity = packageQuantityForWeight(weightKg, variant?.weight);
+        inputValue = quantity === null ? "" : String(quantity);
+      } else if (inputMode === "bag") {
+        const bagQuantity = weightKg * 1000 / masterBagCapacityGrams(variant?.masterBagWeightGrams);
+        inputValue = Number.isInteger(bagQuantity * 2) ? formatWeightInput(bagQuantity) : "";
+      }
+      return { ...item, inputMode, inputValue };
+    }));
+    setErrors((current) => ({ ...current, items: "" }));
+  }
+
   async function submit(event) {
     event.preventDefault();
+    const orderItems = items.map((item) => {
+      const variant = variants.find((entry) => entry.id === item.variantId);
+      return roundKgItemUpToWholePackages(item, variant);
+    });
+    setItems(orderItems);
     const nextErrors = {};
     const selectedShop = shops.find((shop) => shop.id === shopId);
     if (!selectedShop || (!selectedShop.active && selectedShop.id !== order?.shopId)) {
       nextErrors.shopId = "Choose an active shop.";
     }
     if (!isValidDate(orderDate)) {
-      nextErrors.orderDate = "Enter a valid order date.";
+      nextErrors.orderDate = "Order date cannot be after today.";
     }
     const itemErrors = [];
-    if (items.length === 0) {
+    if (orderItems.length === 0) {
       itemErrors.push("Add at least one product.");
     }
-    items.forEach((item, index) => {
-      if (!variants.some((variant) => variant.id === item.variantId)) {
+    orderItems.forEach((item, index) => {
+      const variant = variants.find((entry) => entry.id === item.variantId);
+      if (!variant) {
         itemErrors.push(`Choose a valid product and package for item ${index + 1}.`);
-      }
-      if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
-        itemErrors.push(`Quantity for item ${index + 1} must be a whole number greater than zero.`);
+      } else {
+        const value = Number(item.inputValue);
+        const weightKg = orderItemWeightKg(item, variant);
+        const packageCount = packageQuantityForWeight(weightKg, variant.weight);
+        if (item.inputMode === "kg" && packageCount === null) {
+          itemErrors.push(`Weight for item ${index + 1} must make whole ${pluralPackageUnit(variant.unit, 2)}.`);
+        } else if (item.inputMode === "qty" && (!Number.isInteger(value) || value < 1)) {
+          itemErrors.push(`Quantity for item ${index + 1} must be a whole number greater than zero.`);
+        } else if (item.inputMode === "bag" && (!Number.isInteger(value * 2) || value < 0.5 || packageCount === null)) {
+          itemErrors.push(`Bag quantity for item ${index + 1} must be a full or half bag that fits whole ${pluralPackageUnit(variant.unit, 2)}.`);
+        }
       }
     });
     if (itemErrors.length) {
@@ -395,7 +521,7 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
         date: orderDate,
         notes: notes.trim(),
         status: isAdmin ? status : order?.status || "Pending",
-        items: items.map((item) => {
+        items: orderItems.map((item) => {
           const variant = variants.find((entry) => entry.id === item.variantId);
           const product = products.find((entry) =>
             entry.variants.some((option) => option.id === item.variantId),
@@ -410,7 +536,9 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
             variantLabel: variant.label,
             unit: variant.unit,
             weight: Number(variant.weight || 0),
-            quantity: Number(item.quantity),
+            quantity: Number(variant.weight) > 0
+              ? packageQuantityForWeight(orderItemWeightKg(item, variant), variant.weight)
+              : Number(item.inputValue),
           };
         }),
       });
@@ -452,7 +580,7 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
             </label>
             <label className="form-field">
               <span>Order date <span className="text-[#b3462d]">*</span></span>
-              <input aria-invalid={Boolean(errors.orderDate)} aria-describedby={errors.orderDate ? "order-date-error" : undefined} type="date" value={orderDate} onChange={(event) => { setOrderDate(event.target.value); setErrors((current) => ({ ...current, orderDate: "" })); }} required />
+              <input aria-invalid={Boolean(errors.orderDate)} aria-describedby={errors.orderDate ? "order-date-error" : undefined} type="date" max={dateOffset(0)} value={orderDate} onChange={(event) => { setOrderDate(event.target.value); setErrors((current) => ({ ...current, orderDate: "" })); }} required />
               <FieldError id="order-date-error">{errors.orderDate}</FieldError>
             </label>
             {isAdmin && (
@@ -471,40 +599,131 @@ function OrderDialog({ order, shops, products, isAdmin, onClose, onSave }) {
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-semibold text-[#39443b]">Products and quantities</p>
-              <button type="button" onClick={() => setItems((current) => [...current, { variantId: "", quantity: 1 }])} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#32744d] hover:text-[#20583b]">
-                <Plus size={13} />Add product
+              <p className="text-[13px] font-bold tracking-[-0.02em] text-[#303b32]">Products and quantities</p>
+              <button type="button" onClick={() => setItems((current) => [...current, { variantId: "", quantity: 1, inputMode: "bag", inputValue: "" }])} className="inline-flex items-center gap-1.5 rounded-full border border-[#efd9ba] bg-[#fff8ed] px-3 py-1.5 text-[11px] font-semibold text-[#a6531c] shadow-[0_2px_7px_rgba(117,73,28,0.06)] transition hover:border-[#e5c99f] hover:bg-[#fff2dc]">
+                <Plus size={13} strokeWidth={2.2} />Add product
               </button>
             </div>
-            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_64px_30px] gap-2 text-[10px] font-medium text-[#69756b] sm:grid-cols-[minmax(0,1fr)_80px_34px]">
+            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 text-[10px] font-medium text-[#69756b] sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
               <span>Product / package <span className="text-[#b3462d]">*</span></span>
-              <span>Qty <span className="text-[#b3462d]">*</span></span>
+              <span>Mode <span className="text-[#b3462d]">*</span></span>
+              <span>Value <span className="text-[#b3462d]">*</span></span>
             </div>
             <div className="space-y-2.5">
-              {items.map((item, index) => (
-                <div key={`${index}-${item.variantId}`} className="grid grid-cols-[minmax(0,1fr)_64px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_80px_34px]">
-                  <select aria-label={`Product and package ${index + 1}`} aria-invalid={Boolean(errors.items)} value={item.variantId} onChange={(event) => updateItem(index, "variantId", event.target.value)} required className="form-control min-w-0">
-                    <option value="">Select product / package</option>
-                    {variants.map((variant) => (
-                      <option key={variant.id} value={variant.id}>
-                        {variant.productName} · {variant.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input aria-label={`Quantity for item ${index + 1}`} aria-invalid={Boolean(errors.items)} min="1" step="1" type="number" value={item.quantity} onChange={(event) => updateItem(index, "quantity", event.target.value)} required className="form-control" />
-                  <button
-                    type="button"
-                    aria-label="Remove product"
-                    disabled={items.length === 1}
-                    onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-                    className="flex items-center justify-center rounded-[9px] text-[#a17878] hover:bg-[#fbefef] disabled:opacity-30"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-              ))}
+              {items.map((item, index) => {
+                const selectedVariant = variants.find((variant) => variant.id === item.variantId);
+                const itemWeightKg = orderItemWeightKg(item, selectedVariant);
+                const packageCount = selectedVariant?.weight
+                  ? packageQuantityForWeight(itemWeightKg, selectedVariant.weight)
+                  : null;
+                const totalGrams = Math.round(itemWeightKg * 1000);
+                const packageGrams = Math.round(Number(selectedVariant?.weight || 0) * 1000);
+                const masterBagGrams = masterBagCapacityGrams(selectedVariant?.masterBagWeightGrams);
+                const masterBagWeightKg = masterBagGrams / 1000;
+                const canFillFullBag = packageGrams > 0 && masterBagGrams % packageGrams === 0;
+                const canFillHalfBag = packageGrams > 0 && (masterBagGrams / 2) % packageGrams === 0;
+                return (
+                  <div key={`${index}-${item.variantId}`} className="rounded-[16px] border border-[#efe1cf] bg-[linear-gradient(135deg,#fffdfa_0%,#fffaf1_100%)] p-2.5 shadow-[0_3px_12px_rgba(83,55,24,0.05)] transition hover:border-[#e7d3b7]">
+                    <div className="grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
+                      <select aria-label={`Product and package ${index + 1}`} aria-invalid={Boolean(errors.items)} value={item.variantId} onChange={(event) => updateVariant(index, event.target.value)} required className="form-control min-w-0">
+                        <option value="">Select product / package</option>
+                        {variants.map((variant) => (
+                          <option key={variant.id} value={variant.id}>
+                            {variant.productName} · {variant.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={`Entry mode for item ${index + 1}`}
+                        value={item.inputMode}
+                        onChange={(event) => updateInputMode(index, event.target.value)}
+                        required
+                        className="form-control border-[#efdcc3] bg-[#fffaf2] px-1 font-semibold text-[#81552d] focus:border-[#db9145] focus:ring-2 focus:ring-[#f7e6cf]"
+                      >
+                        <option value="kg">Kg</option>
+                        <option value="qty">Qty</option>
+                        <option value="bag">Bag</option>
+                      </select>
+                      <input
+                        aria-label={`${item.inputMode === "kg" ? "Weight in kilograms" : item.inputMode === "qty" ? "Package quantity" : "Full or half bag count"} for item ${index + 1}`}
+                        aria-invalid={Boolean(errors.items)}
+                        type="text"
+                        inputMode="decimal"
+                        value={item.inputValue}
+                        onChange={(event) => updateItem(index, "inputValue", event.target.value)}
+                        onBlur={() => {
+                          if (item.inputMode === "kg") roundKgInput(index);
+                        }}
+                        required
+                        className="form-control no-number-spinner"
+                        placeholder={item.inputMode}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove product"
+                        disabled={items.length === 1}
+                        onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                        title="Remove product"
+                        className="flex size-8 items-center justify-center rounded-full border border-[#f0e3dc] bg-white text-[#a17878] shadow-sm transition hover:border-[#e8c9c2] hover:bg-[#fbefef] disabled:opacity-30"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                    {Number(selectedVariant?.weight) > 0 && (
+                      <p className="mt-1.5 pl-1 text-[10px] text-[#728076]">
+                        {packageCount !== null
+                          ? `${packageGrams / 1000} kg × ${packageCount} ${pluralPackageUnit(selectedVariant.unit, packageCount)} = ${(totalGrams / 1000).toFixed(3).replace(/\.?0+$/, "")} kg`
+                          : item.inputMode === "kg"
+                            ? `Weight rounds up to the next whole ${pluralPackageUnit(selectedVariant.unit, 1)} when you leave this field.`
+                            : `Enter a multiple of ${packageGrams / 1000} kg for whole ${pluralPackageUnit(selectedVariant.unit, 2)}.`}
+                      </p>
+                    )}
+                    {Number(selectedVariant?.weight) > 0 && (
+                      <>
+                        <div className="mt-2 grid grid-cols-3 gap-1.5 pl-1">
+                          <div className="min-w-0 rounded-[10px] border border-[#f1dfc5] bg-[#fff6e7] px-2 py-1.5">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[#9a7b59]">Qty</p>
+                            <p className="mt-0.5 break-words text-[10px] font-bold leading-3 text-[#503a25]">
+                              {packageCount ?? "—"}{packageCount !== null ? ` ${pluralPackageUnit(selectedVariant.unit, packageCount)}` : ""}
+                            </p>
+                          </div>
+                          <div className="min-w-0 rounded-[10px] border border-[#e1ebdf] bg-[#f3f8f1] px-2 py-1.5">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[#718170]">Weight</p>
+                            <p className="mt-0.5 break-words text-[10px] font-bold leading-3 text-[#304532]">
+                              {totalGrams > 0 ? `${formatWeightInput(totalGrams / 1000)} kg` : "—"}
+                            </p>
+                          </div>
+                          <div className="min-w-0 rounded-[10px] border border-[#f1dfc5] bg-[#fff2dd] px-2 py-1.5">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[#9a7b59]">Master bag</p>
+                            <p className="mt-0.5 break-words text-[10px] font-bold leading-3 text-[#503a25]">
+                              {describeMasterBags(totalGrams, masterBagGrams) || "—"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-1 flex gap-2 pl-1">
+                          <button
+                            type="button"
+                            disabled={!canFillHalfBag}
+                            onClick={() => setBagInput(index, 0.5)}
+                            className="rounded-full border border-[#e9d7bb] bg-white px-3 py-1 text-[10px] font-semibold text-[#95602c] shadow-sm transition hover:border-[#d8b98d] hover:bg-[#fff8ed] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                          >
+                            Half bag ({masterBagWeightKg / 2} kg)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canFillFullBag}
+                            onClick={() => setBagInput(index, 1)}
+                            className="rounded-full border border-[#e9d7bb] bg-white px-3 py-1 text-[10px] font-semibold text-[#95602c] shadow-sm transition hover:border-[#d8b98d] hover:bg-[#fff8ed] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+                          >
+                            Full bag ({masterBagWeightKg} kg)
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <p className="mt-2 text-[10px] text-[#929a93]">Product name and packaging are saved with the order.</p>
             <FieldError>{errors.items}</FieldError>
           </div>
 
@@ -532,12 +751,18 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
   const [form, setForm] = useState(
     isShop
       ? { name: "", owner: "", phone: "", address: "" }
-      : { name: "", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
+      : { name: "", masterBagWeightKg: "30", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
   );
   const [errors, setErrors] = useState({});
 
   function update(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => {
+      const next = { ...current, [field]: value };
+      if (!isShop && field === "name" && /suji|semolina/i.test(value) && current.masterBagWeightKg === "30") {
+        next.masterBagWeightKg = "20";
+      }
+      return next;
+    });
     setErrors((current) => ({ ...current, [field]: "" }));
   }
 
@@ -579,6 +804,15 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
         nextErrors.name = "Product name must be between 2 and 60 characters.";
       } else if (products.some((product) => product.name.trim().toLowerCase() === name.toLowerCase())) {
         nextErrors.name = "A product with this name already exists.";
+      }
+      const masterBagWeightKg = Number(form.masterBagWeightKg);
+      if (
+        !Number.isFinite(masterBagWeightKg) ||
+        masterBagWeightKg < 0.01 ||
+        masterBagWeightKg > 1000 ||
+        Math.abs(masterBagWeightKg * 100 - Math.round(masterBagWeightKg * 100)) > 1e-8
+      ) {
+        nextErrors.masterBagWeightKg = "Enter a master bag capacity from 0.01 to 1000 kg, up to 2 decimal places.";
       }
       if (form.variants.length === 0) {
         nextErrors.variants = "Add at least one packaging option.";
@@ -648,6 +882,21 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
           ) : (
             <>
                 <label className="form-field"><span>Product name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "product-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={60} required placeholder="e.g. Besan" /><FieldError id="product-name-error">{errors.name}</FieldError></label>
+              <label className="form-field">
+                <span>Master bag max weight (kg) <span className="text-[#b3462d]">*</span></span>
+                <input
+                  aria-invalid={Boolean(errors.masterBagWeightKg)}
+                  aria-describedby={errors.masterBagWeightKg ? "product-master-bag-error" : undefined}
+                  type="text"
+                  inputMode="decimal"
+                  value={form.masterBagWeightKg}
+                  onChange={(event) => update("masterBagWeightKg", event.target.value)}
+                  required
+                  placeholder="e.g. 30"
+                />
+                <FieldError id="product-master-bag-error">{errors.masterBagWeightKg}</FieldError>
+                <p className="text-[10px] leading-4 text-[#89928a]">Example: 30 kg bag with a 5 kg pack gives 6 packs per bag.</p>
+              </label>
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[#39443b]">Packaging options <span className="text-[#b3462d]">*</span></span>
@@ -669,10 +918,8 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
                       <input
                         aria-label={`Weight for packaging option ${index + 1}`}
                         aria-invalid={Boolean(errors.variants)}
-                        type="number"
-                        min={variant.weightUnit === "GM" ? "1" : "0.01"}
-                        max={variant.weightUnit === "GM" ? "1000000" : "1000"}
-                        step={variant.weightUnit === "GM" ? "1" : "0.01"}
+                        type="text"
+                        inputMode="decimal"
                         value={variant.weight}
                         onChange={(event) => updateVariant(index, "weight", event.target.value)}
                         required
@@ -856,6 +1103,7 @@ export default function Home() {
         body: {
           name: form.name.trim(),
           isActive: true,
+          masterBagWeightGrams: Math.round(Number(form.masterBagWeightKg) * 1000),
           variants: form.variants.map((variant) => {
             const enteredWeight = Number(variant.weight);
             const weightGrams = Math.round(
@@ -950,7 +1198,7 @@ export default function Home() {
       showToast("Sign in to place an order.", "error");
       return;
     }
-    setOrderDialog({ mode: "create" });
+    setOrderDialog({ mode: "create", defaultDate: dateOffset(0), openedAt: Date.now() });
   }
 
   const isAdmin = isAuthenticated && role === "Admin";
@@ -1080,7 +1328,9 @@ export default function Home() {
       )}
       {orderDialog && (
         <OrderDialog
+          key={orderDialog.mode === "create" ? orderDialog.openedAt : orderDialog.databaseId || orderDialog.id}
           order={orderDialog.mode === "create" ? null : orderDialog}
+          initialDate={orderDialog.mode === "create" ? orderDialog.defaultDate : undefined}
           shops={demo.shops}
           products={demo.products}
           isAdmin={isAdmin}

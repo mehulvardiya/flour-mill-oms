@@ -31,9 +31,11 @@ router.post("/", async (request, response) => {
 
   const input = result.data;
   const variants = input.variants.map((variant) => ({ id: randomUUID(), ...variant }));
-  const { rows: [product] } = await query(`INSERT INTO "Product" (id, name, description, "isActive", variants, "updatedAt")
-    VALUES ($1, $2, $3, $4, $5::jsonb, now()) RETURNING *`,
-  [randomUUID(), input.name, input.description ?? null, input.isActive, JSON.stringify(variants)]);
+  const { rows: [product] } = await query(`INSERT INTO "Product"
+    (id, name, description, "isActive", "masterBagWeightGrams", variants, "updatedAt")
+    VALUES ($1, $2, $3, $4, $5, $6::jsonb, now()) RETURNING *`,
+  [randomUUID(), input.name, input.description ?? null, input.isActive,
+    input.masterBagWeightGrams, JSON.stringify(variants)]);
 
   return response.status(201).json({ data: product });
 });
@@ -45,8 +47,12 @@ router.patch("/:id", async (request, response) => {
   const result = productUpdateSchema.safeParse(request.body);
   if (!result.success) return validationError(response, result.error);
 
-  const { rows: [product] } = await query(`UPDATE "Product" SET "isActive" = $2, "updatedAt" = now()
-    WHERE id = $1 RETURNING *`, [id.data, result.data.isActive]);
+  const { rows: [product] } = await query(`UPDATE "Product"
+    SET "isActive" = COALESCE($2, "isActive"),
+        "masterBagWeightGrams" = COALESCE($3, "masterBagWeightGrams"),
+        "updatedAt" = now()
+    WHERE id = $1 RETURNING *`,
+  [id.data, result.data.isActive ?? null, result.data.masterBagWeightGrams ?? null]);
   if (!product) return response.status(404).json({ error: "Product not found." });
   return response.json({ data: product });
 });

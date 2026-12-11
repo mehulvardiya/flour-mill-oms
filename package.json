@@ -15,11 +15,9 @@
     "start": "npm run start --workspace frontend",
     "start:backend": "npm run start --workspace backend",
     "lint": "eslint frontend/src backend/src",
-    "db:generate": "npm run db:generate --workspace backend",
     "db:migrate": "npm run db:migrate --workspace backend",
     "db:deploy": "npm run db:deploy --workspace backend",
-    "db:seed": "npm run db:seed --workspace backend",
-    "db:studio": "npm run db:studio --workspace backend"
+    "db:seed": "npm run db:seed --workspace backend"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

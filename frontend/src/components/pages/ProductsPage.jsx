@@ -9,6 +9,10 @@ import {
   StatusPill,
 } from "@/components/oms/shared";
 
+function MasterBagCapacityCell({ product }) {
+  return <span className="text-[11px] font-semibold text-[#39443b]">{(Number(product.masterBagWeightGrams) || 30_000) / 1000} kg</span>;
+}
+
 export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggle }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -81,12 +85,13 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
             )}
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left">
-            <thead>
+        <div className="max-h-[640px] overflow-auto overscroll-contain">
+          <table className="w-full min-w-[760px] border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-white">
               <tr className="border-y border-[#edf0ec] text-[10px] font-semibold uppercase tracking-[0.08em] text-[#969e96]">
                 <th className="px-5 py-3">Product</th>
                 <th className="px-4 py-3">Packaging options</th>
+                <th className="px-4 py-3">Master bag max</th>
                 <th className="px-4 py-3">Orders</th>
                 <th className="px-4 py-3">Status</th>
                 {isAdmin && <th className="px-4 py-3">Action</th>}
@@ -127,6 +132,9 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
                         ))}
                       </div>
                     </td>
+                    <td className="px-4 py-4">
+                      <MasterBagCapacityCell product={product} />
+                    </td>
                     <td className="px-4 py-4 text-[11px] text-[#657067]">{quantity} units</td>
                     <td className="px-4 py-4"><StatusPill status={product.active ? "Active" : "Inactive"} /></td>
                     {isAdmin && (
@@ -148,7 +156,7 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
       </Panel>
       <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#e7eee6] bg-[#f4f8f3] px-4 py-3 text-[10px] leading-5 text-[#758076]">
         <CircleHelp size={14} className="mt-0.5 shrink-0 text-[#4c8059]" />
-        Product names and packaging are copied onto each order when it is saved, so existing order history stays unchanged if the catalog is updated.
+        Set a product&apos;s maximum master bag weight here. New orders use it to calculate package counts; saved orders keep their original quantities.
       </div>
     </>
   );

@@ -1,13 +1,6 @@
 import { useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ClipboardList,
-  Truck,
-} from "lucide-react";
+import { ClipboardList, Truck } from "lucide-react";
 import { Panel, SectionHeading, StatCard, OrderTable } from "@/components/oms/shared";
-
-const PAGE_SIZE = 8;
 
 export default function OrdersPage({
   orders,
@@ -25,7 +18,6 @@ export default function OrdersPage({
   const [productFilter, setProductFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [page, setPage] = useState(1);
 
   const filteredOrders = orders
     .filter((order) => {
@@ -55,14 +47,6 @@ export default function OrdersPage({
     })
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
-  const pageCount = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const visibleOrders = filteredOrders.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
-  const firstResult = filteredOrders.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
-  const lastResult = Math.min(currentPage * PAGE_SIZE, filteredOrders.length);
   const hasFilters =
     search ||
     statusFilter !== "all" ||
@@ -78,7 +62,6 @@ export default function OrdersPage({
     setProductFilter("all");
     setDateFrom("");
     setDateTo("");
-    setPage(1);
   }
 
   return (
@@ -119,7 +102,6 @@ export default function OrdersPage({
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
-                  setPage(1);
                 }}
                 placeholder="Search order, shop, product..."
                 aria-label="Search orders"
@@ -127,7 +109,7 @@ export default function OrdersPage({
               />
             </label>
             <label className="filter-control h-12">
-              <select aria-label="Filter by order status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="filter-control-input">
+              <select aria-label="Filter by order status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="filter-control-input">
                 <option value="all">All statuses</option>
                 <option>Pending</option>
                 <option>Confirmed</option>
@@ -136,56 +118,38 @@ export default function OrdersPage({
               </select>
             </label>
             <label className="filter-control h-12">
-              <select aria-label="Filter by shop" value={shopFilter} onChange={(event) => { setShopFilter(event.target.value); setPage(1); }} className="filter-control-input">
+              <select aria-label="Filter by shop" value={shopFilter} onChange={(event) => setShopFilter(event.target.value)} className="filter-control-input">
                 <option value="all">All shops</option>
                 {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
               </select>
             </label>
             <label className="filter-control h-12">
-              <select aria-label="Filter by product" value={productFilter} onChange={(event) => { setProductFilter(event.target.value); setPage(1); }} className="filter-control-input">
+              <select aria-label="Filter by product" value={productFilter} onChange={(event) => setProductFilter(event.target.value)} className="filter-control-input">
                 <option value="all">All products</option>
                 {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
               </select>
             </label>
             <label className="filter-field filter-date-control">
-              <input aria-label="From date" type="date" value={dateFrom} max={dateTo || undefined} className={dateFrom ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} />
+              <input aria-label="From date" type="date" value={dateFrom} max={dateTo || undefined} className={dateFrom ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setDateFrom(event.target.value)} />
               {!dateFrom && <span aria-hidden="true" className="filter-date-placeholder">DD-MM-YYYY</span>}
             </label>
             <label className="filter-field filter-date-control">
-              <input aria-label="To date" type="date" value={dateTo} min={dateFrom || undefined} className={dateTo ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} />
+              <input aria-label="To date" type="date" value={dateTo} min={dateFrom || undefined} className={dateTo ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setDateTo(event.target.value)} />
               {!dateTo && <span aria-hidden="true" className="filter-date-placeholder">DD-MM-YYYY</span>}
             </label>
           </div>
         </div>
         <OrderTable
-          orders={visibleOrders}
+          orders={filteredOrders}
           shops={shops}
+          products={products}
           onEdit={onEdit}
           onDelete={onDelete}
           isAdmin={isAdmin}
           canEdit={isAdmin}
         />
-        <div className="flex flex-col gap-2 border-t border-[#edf0ec] px-4 py-3 text-[11px] text-[#929a93] sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <span>Showing {firstResult}–{lastResult} of {filteredOrders.length} matching orders</span>
-          <span className="flex items-center justify-end gap-1">
-            <button
-              aria-label="Previous page"
-              disabled={currentPage === 1}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-              className="rounded-md p-1.5 hover:bg-[#f4f6f3] disabled:opacity-40"
-            >
-              <ChevronLeft size={15} />
-            </button>
-            <span className="px-2 font-semibold text-[#465248]">Page {currentPage} of {pageCount}</span>
-            <button
-              aria-label="Next page"
-              disabled={currentPage === pageCount}
-              onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
-              className="rounded-md p-1.5 hover:bg-[#f4f6f3] disabled:opacity-40"
-            >
-              <ChevronRight size={15} />
-            </button>
-          </span>
+        <div className="border-t border-[#edf0ec] px-4 py-3 text-[11px] text-[#929a93] sm:px-5">
+          Showing {filteredOrders.length} matching orders · Scroll the list to see more
         </div>
       </Panel>
     </>

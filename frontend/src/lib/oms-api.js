@@ -10,7 +10,19 @@ function digitsOnly(value) {
 }
 
 function dateOnly(value) {
-  return String(value || "").slice(0, 10);
+  if (!value) return "";
+  const valueText = String(value);
+  const dateText = valueText.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText) || valueText.length === 10) return dateText;
+
+  // PostgreSQL DATE values can arrive as midnight in the server's local timezone,
+  // serialized to the previous UTC day. Read that timestamp back in local time.
+  const date = new Date(valueText);
+  if (Number.isNaN(date.getTime())) return dateText;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function displayPhone(value) {
@@ -42,6 +54,8 @@ export function mapProduct(product) {
     name: product.name,
     color: "green",
     active: product.isActive,
+    masterBagWeightGrams: Number(product.masterBagWeightGrams || 30_000),
+    masterBagWeightKg: Number(product.masterBagWeightGrams || 30_000) / 1000,
     variants: (Array.isArray(product.variants) ? product.variants : []).map((variant) => ({
       id: variant.id,
       label: variant.label,
@@ -65,6 +79,7 @@ export function mapOrder(order) {
       id: item.id,
       productId: item.productId,
       productName: item.productName,
+      masterBagWeightGrams: Number(item.masterBagWeightGrams || 0),
       variantId: item.variantId,
       variantLabel: item.variantLabel,
       unit: displayUnit(item.unit),

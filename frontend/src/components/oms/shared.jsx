@@ -85,20 +85,21 @@ export function StatusPill({ status }) {
 export function OrderTable({
   orders,
   shops,
+  products = [],
   onEdit,
   onDelete,
   isAdmin = true,
   canEdit = isAdmin,
   compact = false,
 }) {
-  const displayOrders = compact ? orders.slice(0, 5) : orders;
+  const displayOrders = compact ? orders.slice(0, 10) : orders;
   const showActions = compact
     ? canEdit && Boolean(onEdit)
     : isAdmin || canEdit;
   return (
-    <div className="overflow-x-auto">
+    <div className={`max-h-[680px] overscroll-contain overflow-auto ${compact ? "max-h-[560px]" : ""}`}>
       <table className="w-full min-w-[790px] border-collapse text-left">
-        <thead>
+        <thead className="sticky top-0 z-10 bg-white">
           <tr className="border-y border-[#edf0ec] text-[10px] font-semibold uppercase tracking-[0.08em] text-[#969e96]">
             <th className="px-4 py-3 font-semibold">Order</th>
             <th className="px-4 py-3 font-semibold">Shop</th>
@@ -123,7 +124,30 @@ export function OrderTable({
                   <p className="mt-1 text-[10px] text-[#989f98]">{order.createdBy}</p>
                 </td>
                 <td className="px-4 py-3.5">
-                  <p className="max-w-[205px] truncate text-[11px] text-[#667067]">{order.items.map((item) => item.productName).join(", ")}</p>
+                  <div className="max-h-[240px] space-y-1 overflow-y-auto overscroll-contain pr-1">
+                    {order.items.map((item) => {
+                      const product = products.find((entry) => entry.id === item.productId);
+                      const bagCapacity = Number(item.masterBagWeightGrams || product?.masterBagWeightGrams || 0);
+                      const weightKg = Number(item.weight || 0) * Number(item.quantity || 0);
+                      const bagCount = bagCapacity > 0 ? weightKg * 1000 / bagCapacity : 0;
+                      const halfOrFullBag = Math.abs(bagCount * 2 - Math.round(bagCount * 2)) < 1e-8;
+                      const quantityLabel = halfOrFullBag && bagCount > 0
+                        ? bagCount === 0.5 ? "half bag" : `${bagCount} ${bagCount === 1 ? "bag" : "bags"}`
+                        : weightKg > 0 ? `${Number(weightKg.toFixed(3))} kg` : `${item.quantity} ${item.unit || "units"}`;
+                      const packageQuantity = Number(item.quantity);
+                      const packageUnit = String(item.unit || "packet").toLowerCase();
+                      const packageUnitPlural = { bag: "bags", packet: "packets", box: "boxes" }[packageUnit] || `${packageUnit}s`;
+                      const packageQuantityLabel = quantityLabel.endsWith(" kg") && packageQuantity > 0
+                        ? ` (${packageQuantity} ${packageQuantity === 1 ? packageUnit : packageUnitPlural})`
+                        : "";
+                      return (
+                        <p key={item.id} className="max-w-[360px] whitespace-normal break-words text-[11px] leading-5 text-[#667067]">
+                          <span className="font-semibold text-[#39443b]">{item.productName} · {item.variantLabel}</span>
+                          <span className="text-[#929a93]"> — {quantityLabel}{packageQuantityLabel}</span>
+                        </p>
+                      );
+                    })}
+                  </div>
                   <p className="mt-1 text-[10px] text-[#9aa19a]">{order.items.length} product{order.items.length === 1 ? "" : "s"}</p>
                 </td>
                 <td className="px-4 py-3.5">

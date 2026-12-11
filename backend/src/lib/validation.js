@@ -29,6 +29,7 @@ export const productInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional(),
   isActive: z.boolean().default(true),
+  masterBagWeightGrams: z.number().int().positive().max(1_000_000),
   variants: z.array(productVariantInputSchema).min(1),
 });
 
@@ -37,8 +38,9 @@ export const shopUpdateSchema = z.object({
 }).strict();
 
 export const productUpdateSchema = z.object({
-  isActive: z.boolean(),
-}).strict();
+  isActive: z.boolean().optional(),
+  masterBagWeightGrams: z.number().int().positive().max(1_000_000).optional(),
+}).strict().refine((input) => Object.keys(input).length > 0);
 
 export const userInputSchema = z.object({
   name: z.string().trim().min(2).max(120),

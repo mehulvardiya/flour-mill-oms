@@ -243,6 +243,7 @@ export default function OverviewPage({
           <OrderTable
             orders={[...selectedOrders].sort((a, b) => b.date.localeCompare(a.date))}
             shops={shops}
+            products={products}
             onEdit={onEdit}
             onDelete={onDelete}
             isAdmin={isAdmin}
