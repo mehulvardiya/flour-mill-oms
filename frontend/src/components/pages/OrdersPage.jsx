@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ClipboardList, Truck } from "lucide-react";
+import { ClipboardList, Scale } from "lucide-react";
+import { formatRupees, getOrderTotals } from "@/lib/demo-data";
 import { Panel, SectionHeading, StatCard, OrderTable } from "@/components/oms/shared";
 
 export default function OrdersPage({
@@ -13,9 +14,6 @@ export default function OrdersPage({
   search,
   setSearch,
 }) {
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [shopFilter, setShopFilter] = useState("all");
-  const [productFilter, setProductFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -29,19 +27,11 @@ export default function OrdersPage({
         shop?.name.toLowerCase().includes(query) ||
         order.createdBy?.toLowerCase().includes(query) ||
         order.items.some((item) => item.productName.toLowerCase().includes(query));
-      const matchesStatus = statusFilter === "all" || order.status === statusFilter;
-      const matchesShop = shopFilter === "all" || order.shopId === shopFilter;
-      const matchesProduct =
-        productFilter === "all" ||
-        order.items.some((item) => item.productId === productFilter);
       const matchesDate =
         (!dateFrom || order.date >= dateFrom) &&
         (!dateTo || order.date <= dateTo);
       return (
         matchesSearch &&
-        matchesStatus &&
-        matchesShop &&
-        matchesProduct &&
         matchesDate
       );
     })
@@ -49,17 +39,16 @@ export default function OrdersPage({
 
   const hasFilters =
     search ||
-    statusFilter !== "all" ||
-    shopFilter !== "all" ||
-    productFilter !== "all" ||
     dateFrom ||
     dateTo;
+  const filteredBillPaise = filteredOrders.reduce(
+    (sum, order) => sum + (getOrderTotals(order).amountPaise || 0),
+    0,
+  );
+  const hasOrdersWithoutPrices = filteredOrders.some((order) => getOrderTotals(order).amountPaise === null);
 
   function resetFilters() {
     setSearch("");
-    setStatusFilter("all");
-    setShopFilter("all");
-    setProductFilter("all");
     setDateFrom("");
     setDateTo("");
   }
@@ -70,16 +59,16 @@ export default function OrdersPage({
         eyebrow="Daily order management"
         title="Orders"
         description={!isAuthenticated
-          ? "View shop orders and their current status."
-          : "Review and manage shop orders in one place."}
+          ? "View shop orders, quantities and bill totals."
+          : "Review orders, quantities and bill totals in one place."}
       />
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <StatCard title="Total orders" value={orders.length} note="Across all dates" icon={ClipboardList} />
         <StatCard
-          title="Awaiting fulfillment"
-          value={orders.filter((order) => order.status === "Pending" || order.status === "Confirmed").length}
-          note="Pending and confirmed orders"
-          icon={Truck}
+          title="Total order weight"
+          value={`${orders.reduce((sum, order) => sum + getOrderTotals(order).weight, 0).toFixed(1)} kg`}
+          note="Across all orders"
+          icon={Scale}
           tone="amber"
         />
       </div>
@@ -108,27 +97,6 @@ export default function OrdersPage({
                 className="filter-control-input"
               />
             </label>
-            <label className="filter-control h-12">
-              <select aria-label="Filter by order status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="filter-control-input">
-                <option value="all">All statuses</option>
-                <option>Pending</option>
-                <option>Confirmed</option>
-                <option>Fulfilled</option>
-                <option>Cancelled</option>
-              </select>
-            </label>
-            <label className="filter-control h-12">
-              <select aria-label="Filter by shop" value={shopFilter} onChange={(event) => setShopFilter(event.target.value)} className="filter-control-input">
-                <option value="all">All shops</option>
-                {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
-              </select>
-            </label>
-            <label className="filter-control h-12">
-              <select aria-label="Filter by product" value={productFilter} onChange={(event) => setProductFilter(event.target.value)} className="filter-control-input">
-                <option value="all">All products</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-              </select>
-            </label>
             <label className="filter-field filter-date-control">
               <input aria-label="From date" type="date" value={dateFrom} max={dateTo || undefined} className={dateFrom ? "" : "filter-date-empty"} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setDateFrom(event.target.value)} />
               {!dateFrom && <span aria-hidden="true" className="filter-date-placeholder">DD-MM-YYYY</span>}
@@ -138,6 +106,17 @@ export default function OrdersPage({
               {!dateTo && <span aria-hidden="true" className="filter-date-placeholder">DD-MM-YYYY</span>}
             </label>
           </div>
+          {hasFilters && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfe9dc] bg-[linear-gradient(110deg,#f6faf3_0%,#edf5e9_100%)] px-3.5 py-2.5">
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#758775]">Matched orders bill total</p>
+                <p className="mt-0.5 text-[10px] text-[#899487]">{filteredOrders.length} matching order{filteredOrders.length === 1 ? "" : "s"}</p>
+              </div>
+              <p className="text-[17px] font-bold tracking-[-0.03em] text-[#315438]">
+                {hasOrdersWithoutPrices ? "—" : formatRupees(filteredBillPaise)}
+              </p>
+            </div>
+          )}
         </div>
         <OrderTable
           orders={filteredOrders}

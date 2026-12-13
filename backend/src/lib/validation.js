@@ -66,12 +66,12 @@ export const orderInputSchema = z.object({
   shopId: z.string().uuid(),
   orderDate: z.coerce.date(),
   notes: z.string().trim().max(1000).optional(),
-  status: z.enum(["PENDING", "CONFIRMED", "FULFILLED", "CANCELLED"]).optional(),
   items: z
     .array(
       z.object({
         variantId: z.string().uuid(),
         quantity: z.number().int().positive(),
+        pricePerKgPaise: z.number().int().positive().max(1_000_000_000).optional(),
       }),
     )
     .min(1),

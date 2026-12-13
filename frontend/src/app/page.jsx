@@ -20,7 +20,7 @@ import {
   Wheat,
   X,
 } from "lucide-react";
-import { dateOffset } from "@/lib/demo-data";
+import { dateOffset, formatRupees } from "@/lib/demo-data";
 import {
   getDemoServerSnapshot,
   getDemoSnapshot,
@@ -366,27 +366,28 @@ function describeMasterBags(totalGrams, capacityGrams) {
 function orderItemWeightKg(item, variant) {
   const value = Number(item.inputValue);
   if (!Number.isFinite(value) || value <= 0) return 0;
-  if (item.inputMode === "qty") return value * Number(variant?.weight || 0);
   if (item.inputMode === "bag") return value * masterBagCapacityGrams(variant?.masterBagWeightGrams) / 1000;
   return value;
 }
 
-function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, onSave }) {
+function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
   const [shopId, setShopId] = useState(order?.shopId || shops.find((shop) => shop.active)?.id || "");
   const [orderDate, setOrderDate] = useState(order?.date || initialDate || dateOffset(0));
   const [notes, setNotes] = useState(order?.notes || "");
-  const [status, setStatus] = useState(order?.status || "Pending");
   const [isSaving, setIsSaving] = useState(false);
   const [items, setItems] = useState(
     order?.items?.map((item) => ({
       variantId: item.variantId,
       quantity: item.quantity,
+      pricePerKg: Number(item.pricePerKgPaise) > 0
+        ? formatWeightInput(Number(item.pricePerKgPaise) / 100)
+        : "",
       inputMode: "kg",
       inputValue: Number(item.weight) > 0
         ? formatWeightInput(Number(item.weight) * Number(item.quantity))
         : "",
     })) || [
-      { variantId: "", quantity: 1, inputMode: "bag", inputValue: "" },
+      { variantId: "", quantity: 1, pricePerKg: "", inputMode: "bag", inputValue: "" },
     ],
   );
   const [errors, setErrors] = useState({});
@@ -401,6 +402,16 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
         masterBagWeightGrams: product.masterBagWeightGrams,
       })),
   );
+  const billTotalPaise = items.reduce((sum, item) => {
+    const variant = variants.find((entry) => entry.id === item.variantId);
+    const normalizedItem = roundKgItemUpToWholePackages(item, variant);
+    const itemWeightGrams = Math.round(orderItemWeightKg(normalizedItem, variant) * 1000);
+    const pricePerKgPaise = Math.round(Number(item.pricePerKg) * 100);
+    return sum + (itemWeightGrams > 0 && pricePerKgPaise > 0
+      ? Math.round(itemWeightGrams * pricePerKgPaise / 1000)
+      : 0);
+  }, 0);
+
   function updateItem(index, field, value) {
     setItems((current) =>
       current.map((item, itemIndex) =>
@@ -429,6 +440,7 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
       return {
         ...item,
         variantId,
+        pricePerKg: "",
         inputMode: "bag",
         inputValue: "",
       };
@@ -451,9 +463,6 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
       let inputValue = "";
       if (inputMode === "kg") {
         inputValue = weightKg > 0 ? formatWeightInput(weightKg) : "";
-      } else if (inputMode === "qty") {
-        const quantity = packageQuantityForWeight(weightKg, variant?.weight);
-        inputValue = quantity === null ? "" : String(quantity);
       } else if (inputMode === "bag") {
         const bagQuantity = weightKg * 1000 / masterBagCapacityGrams(variant?.masterBagWeightGrams);
         inputValue = Number.isInteger(bagQuantity * 2) ? formatWeightInput(bagQuantity) : "";
@@ -490,10 +499,17 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
         const value = Number(item.inputValue);
         const weightKg = orderItemWeightKg(item, variant);
         const packageCount = packageQuantityForWeight(weightKg, variant.weight);
+        const pricePerKg = Number(item.pricePerKg);
+        if (
+          !Number.isFinite(pricePerKg) ||
+          pricePerKg <= 0 ||
+          pricePerKg > 10_000_000 ||
+          Math.abs(pricePerKg * 100 - Math.round(pricePerKg * 100)) > 1e-7
+        ) {
+          itemErrors.push(`Enter a valid price per kg for item ${index + 1} (up to 2 decimal places).`);
+        }
         if (item.inputMode === "kg" && packageCount === null) {
           itemErrors.push(`Weight for item ${index + 1} must make whole ${pluralPackageUnit(variant.unit, 2)}.`);
-        } else if (item.inputMode === "qty" && (!Number.isInteger(value) || value < 1)) {
-          itemErrors.push(`Quantity for item ${index + 1} must be a whole number greater than zero.`);
         } else if (item.inputMode === "bag" && (!Number.isInteger(value * 2) || value < 0.5 || packageCount === null)) {
           itemErrors.push(`Bag quantity for item ${index + 1} must be a full or half bag that fits whole ${pluralPackageUnit(variant.unit, 2)}.`);
         }
@@ -504,9 +520,6 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
     }
     if (notes.trim().length > 500) {
       nextErrors.notes = "Notes must be 500 characters or fewer.";
-    }
-    if (isAdmin && !["Pending", "Confirmed", "Fulfilled", "Cancelled"].includes(status)) {
-      nextErrors.status = "Choose a valid order status.";
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -520,7 +533,6 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
         shopId,
         date: orderDate,
         notes: notes.trim(),
-        status: isAdmin ? status : order?.status || "Pending",
         items: orderItems.map((item) => {
           const variant = variants.find((entry) => entry.id === item.variantId);
           const product = products.find((entry) =>
@@ -539,6 +551,8 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
             quantity: Number(variant.weight) > 0
               ? packageQuantityForWeight(orderItemWeightKg(item, variant), variant.weight)
               : Number(item.inputValue),
+            pricePerKg: Number(item.pricePerKg),
+            pricePerKgPaise: Math.round(Number(item.pricePerKg) * 100),
           };
         }),
       });
@@ -567,7 +581,7 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
           <button onClick={onClose} className="rounded-lg p-2 text-[#7b857c] hover:bg-[#f4f6f3]"><X size={18} /></button>
         </div>
         <form noValidate onSubmit={submit} className="space-y-5 px-5 py-5 sm:px-6">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="form-field">
               <span>Shop <span className="text-[#b3462d]">*</span></span>
               <select aria-invalid={Boolean(errors.shopId)} aria-describedby={errors.shopId ? "order-shop-error" : undefined} value={shopId} onChange={(event) => { setShopId(event.target.value); setErrors((current) => ({ ...current, shopId: "" })); }} required>
@@ -583,24 +597,12 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
               <input aria-invalid={Boolean(errors.orderDate)} aria-describedby={errors.orderDate ? "order-date-error" : undefined} type="date" max={dateOffset(0)} value={orderDate} onChange={(event) => { setOrderDate(event.target.value); setErrors((current) => ({ ...current, orderDate: "" })); }} required />
               <FieldError id="order-date-error">{errors.orderDate}</FieldError>
             </label>
-            {isAdmin && (
-              <label className="form-field">
-                <span>Order status</span>
-                <select aria-invalid={Boolean(errors.status)} value={status} onChange={(event) => { setStatus(event.target.value); setErrors((current) => ({ ...current, status: "" })); }}>
-                  <option>Pending</option>
-                  <option>Confirmed</option>
-                  <option>Fulfilled</option>
-                  <option>Cancelled</option>
-                </select>
-                <FieldError>{errors.status}</FieldError>
-              </label>
-            )}
           </div>
 
           <div>
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[13px] font-bold tracking-[-0.02em] text-[#303b32]">Products and quantities</p>
-              <button type="button" onClick={() => setItems((current) => [...current, { variantId: "", quantity: 1, inputMode: "bag", inputValue: "" }])} className="inline-flex items-center gap-1.5 rounded-full border border-[#efd9ba] bg-[#fff8ed] px-3 py-1.5 text-[11px] font-semibold text-[#a6531c] shadow-[0_2px_7px_rgba(117,73,28,0.06)] transition hover:border-[#e5c99f] hover:bg-[#fff2dc]">
+              <button type="button" onClick={() => setItems((current) => [...current, { variantId: "", quantity: 1, pricePerKg: "", inputMode: "bag", inputValue: "" }])} className="inline-flex items-center gap-1.5 rounded-full border border-[#efd9ba] bg-[#fff8ed] px-3 py-1.5 text-[11px] font-semibold text-[#a6531c] shadow-[0_2px_7px_rgba(117,73,28,0.06)] transition hover:border-[#e5c99f] hover:bg-[#fff2dc]">
                 <Plus size={13} strokeWidth={2.2} />Add product
               </button>
             </div>
@@ -622,8 +624,18 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
                 const masterBagWeightKg = masterBagGrams / 1000;
                 const canFillFullBag = packageGrams > 0 && masterBagGrams % packageGrams === 0;
                 const canFillHalfBag = packageGrams > 0 && (masterBagGrams / 2) % packageGrams === 0;
+                const pricePerKgPaise = Math.round(Number(item.pricePerKg) * 100);
+                const itemAmountPaise = pricePerKgPaise > 0
+                  ? Math.round(totalGrams * pricePerKgPaise / 1000)
+                  : null;
                 return (
-                  <div key={`${index}-${item.variantId}`} className="rounded-[16px] border border-[#efe1cf] bg-[linear-gradient(135deg,#fffdfa_0%,#fffaf1_100%)] p-2.5 shadow-[0_3px_12px_rgba(83,55,24,0.05)] transition hover:border-[#e7d3b7]">
+                  <div key={`${index}-${item.variantId}`} className="rounded-[18px] border border-[#eadbc5] bg-[linear-gradient(145deg,#fffefa_0%,#fffaf1_58%,#fff7e9_100%)] p-3 shadow-[0_8px_24px_rgba(91,61,27,0.07)] transition hover:border-[#ddc49f]">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="rounded-full border border-[#ead9bd] bg-white/80 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#927450]">
+                        Item {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="text-[9px] font-medium text-[#a49a8b]">Rate and quantity</span>
+                    </div>
                     <div className="grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
                       <select aria-label={`Product and package ${index + 1}`} aria-invalid={Boolean(errors.items)} value={item.variantId} onChange={(event) => updateVariant(index, event.target.value)} required className="form-control min-w-0">
                         <option value="">Select product / package</option>
@@ -641,11 +653,10 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
                         className="form-control border-[#efdcc3] bg-[#fffaf2] px-1 font-semibold text-[#81552d] focus:border-[#db9145] focus:ring-2 focus:ring-[#f7e6cf]"
                       >
                         <option value="kg">Kg</option>
-                        <option value="qty">Qty</option>
                         <option value="bag">Bag</option>
                       </select>
                       <input
-                        aria-label={`${item.inputMode === "kg" ? "Weight in kilograms" : item.inputMode === "qty" ? "Package quantity" : "Full or half bag count"} for item ${index + 1}`}
+                        aria-label={`${item.inputMode === "kg" ? "Weight in kilograms" : "Full or half bag count"} for item ${index + 1}`}
                         aria-invalid={Boolean(errors.items)}
                         type="text"
                         inputMode="decimal"
@@ -700,6 +711,40 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
                             </p>
                           </div>
                         </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2.5 pl-1">
+                          <label className="form-field min-w-0">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>Price per kg <span className="text-[#b3462d]">*</span></span>
+                              <span className="rounded-full bg-[#f5eee3] px-2 py-0.5 text-[9px] font-semibold text-[#927450]">RATE</span>
+                            </span>
+                            <div className="rate-input-shell">
+                              <span className="text-[17px] font-bold text-[#b76b20]">₹</span>
+                              <input
+                                aria-label={`Price per kg in rupees for item ${index + 1}`}
+                                aria-invalid={Boolean(errors.items)}
+                                type="text"
+                                inputMode="decimal"
+                                value={item.pricePerKg || ""}
+                                onChange={(event) => updateItem(index, "pricePerKg", event.target.value)}
+                                required
+                                placeholder="Enter rate"
+                              />
+                              <span className="shrink-0 text-[10px] font-medium text-[#929a93]">/ kg</span>
+                            </div>
+                            <span className="text-[10px] leading-4 text-[#929a93]">Applied to the final order weight</span>
+                          </label>
+                          <div className="flex min-w-0 flex-col justify-center rounded-[14px] border border-[#dce9d9] bg-[linear-gradient(135deg,#f4f9f1_0%,#eaf4e8_100%)] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+                            <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#718170]">Item total</p>
+                            <p className="mt-1 break-words text-[18px] font-bold tracking-[-0.03em] text-[#304532]">
+                              {itemAmountPaise === null ? "Add rate" : formatRupees(itemAmountPaise)}
+                            </p>
+                            <p className="mt-0.5 truncate text-[9px] text-[#819080]">
+                              {itemAmountPaise === null
+                                ? "Enter price per kg to calculate"
+                                : `${formatWeightInput(totalGrams / 1000)} kg × ${formatRupees(pricePerKgPaise)} / kg`}
+                            </p>
+                          </div>
+                        </div>
                         <div className="mt-1 flex gap-2 pl-1">
                           <button
                             type="button"
@@ -723,6 +768,13 @@ function OrderDialog({ order, shops, products, isAdmin, initialDate, onClose, on
                   </div>
                 );
               })}
+            </div>
+            <div className="mt-3 flex items-center justify-between rounded-[16px] border border-[#d7e7d4] bg-[linear-gradient(120deg,#f4f9f1_0%,#eaf4e7_100%)] px-4 py-3 shadow-[0_5px_16px_rgba(57,104,61,0.06)]">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#718170]">Bill total</p>
+                <p className="mt-0.5 text-[9px] text-[#879486]">Sum of all item amounts</p>
+              </div>
+              <span className="text-[20px] font-bold tracking-[-0.04em] text-[#2e5135]">{formatRupees(billTotalPaise)}</span>
             </div>
             <FieldError>{errors.items}</FieldError>
           </div>
@@ -1333,7 +1385,6 @@ export default function Home() {
           initialDate={orderDialog.mode === "create" ? orderDialog.defaultDate : undefined}
           shops={demo.shops}
           products={demo.products}
-          isAdmin={isAdmin}
           onClose={() => setOrderDialog(null)}
           onSave={saveOrder}
         />

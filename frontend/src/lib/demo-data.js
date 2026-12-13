@@ -13,7 +13,26 @@ export function getOrderTotals(order) {
     (sum, item) => sum + Number(item.weight || 0) * Number(item.quantity || 0),
     0,
   );
-  return { quantity, weight };
+  const hasPrices = order.items.length > 0 && order.items.every((item) => Number(item.pricePerKgPaise) > 0);
+  const amountPaise = hasPrices
+    ? order.items.reduce((sum, item) => {
+        if (item.totalAmountPaise !== null && item.totalAmountPaise !== undefined && Number.isFinite(Number(item.totalAmountPaise))) {
+          return sum + Number(item.totalAmountPaise);
+        }
+        const weightGrams = Number(item.weight || 0) * Number(item.quantity || 0) * 1000;
+        return sum + Math.round(weightGrams * Number(item.pricePerKgPaise) / 1000);
+      }, 0)
+    : null;
+  return { quantity, weight, amountPaise };
+}
+
+export function formatRupees(amountPaise) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amountPaise || 0) / 100);
 }
 
 export function formatDate(date) {

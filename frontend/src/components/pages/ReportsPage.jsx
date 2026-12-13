@@ -19,7 +19,6 @@ import {
   PRODUCT_COLORS,
   SectionHeading,
   StatCard,
-  StatusPill,
 } from "@/components/oms/shared";
 
 const DAILY_COLORS = ["#f4b942", "#f28c28", "#e85d24", "#d9485f", "#7856d8", "#18a999", "#e9a323"];
@@ -38,15 +37,12 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
   const [month, setMonth] = useState(dateOffset(0).slice(0, 7));
   const [shopFilter, setShopFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("not-cancelled");
   const [search, setSearch] = useState("");
 
   const reportOrders = orders.filter((order) => {
     if (!order.date.startsWith(month)) return false;
     if (shopFilter !== "all" && order.shopId !== shopFilter) return false;
     if (productFilter !== "all" && !order.items.some((item) => item.productId === productFilter)) return false;
-    if (statusFilter === "not-cancelled" && order.status === "Cancelled") return false;
-    if (statusFilter !== "not-cancelled" && statusFilter !== "all" && order.status !== statusFilter) return false;
     const query = search.trim().toLowerCase();
     const shopName = getShop(shops, order.shopId)?.name || "";
     return (
@@ -57,12 +53,11 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
     );
   });
   const hasAdditionalFilters =
-    search || shopFilter !== "all" || productFilter !== "all" || statusFilter !== "not-cancelled";
+    search || shopFilter !== "all" || productFilter !== "all";
 
   function resetFilters() {
     setShopFilter("all");
     setProductFilter("all");
-    setStatusFilter("not-cancelled");
     setSearch("");
   }
 
@@ -95,7 +90,7 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
 
   function exportReport() {
     const rows = [
-      ["Order ID", "Date", "Shop", "Products", "Quantity", "Weight (kg)", "Status"],
+      ["Order ID", "Date", "Shop", "Products", "Quantity", "Weight (kg)"],
       ...reportOrders.map((order) => {
         const items = order.items.filter(
           (item) => productFilter === "all" || item.productId === productFilter,
@@ -108,11 +103,10 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
           items.map((item) => `${item.productName} ${item.variantLabel} x ${item.quantity}`).join("; "),
           orderTotals.quantity,
           orderTotals.weight.toFixed(2),
-          order.status,
         ];
       }),
       [],
-      ["Monthly totals", "", "", "", totals.quantity, totals.weight.toFixed(2), `${totals.orders} orders`],
+      ["Monthly totals", "", "", `${totals.orders} orders`, totals.quantity, totals.weight.toFixed(2)],
     ];
     const csv = rows
       .map((row) => row.map((field) => `"${String(field ?? "").replaceAll('"', '""')}"`).join(","))
@@ -171,17 +165,6 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
             <select value={productFilter} onChange={(event) => setProductFilter(event.target.value)}>
               <option value="all">All products</option>
               {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-            </select>
-          </label>
-          <label className="filter-field">
-            <span>Order status</span>
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-              <option value="not-cancelled">All except cancelled</option>
-              <option value="all">All statuses</option>
-              <option>Pending</option>
-              <option>Confirmed</option>
-              <option>Fulfilled</option>
-              <option>Cancelled</option>
             </select>
           </label>
         </div>
@@ -282,7 +265,6 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
                 <th className="px-4 py-3">Shop</th>
                 <th className="px-4 py-3">Items</th>
                 <th className="px-4 py-3">Total weight</th>
-                <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -300,7 +282,6 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
                     <td className="px-4 py-3.5 text-[11px] text-[#566158]">{getShop(shops, order.shopId)?.name}</td>
                     <td className="px-4 py-3.5 text-[11px] text-[#566158]">{items.length}</td>
                     <td className="px-4 py-3.5 text-[11px] text-[#566158]">{orderTotals.weight.toFixed(1)} kg</td>
-                    <td className="px-4 py-3.5"><StatusPill status={order.status} /></td>
                   </tr>
                 );
               })}

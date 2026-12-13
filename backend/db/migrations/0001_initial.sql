@@ -3,11 +3,6 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
-DO $$ BEGIN
-  CREATE TYPE "OrderStatus" AS ENUM ('PENDING', 'CONFIRMED', 'FULFILLED', 'CANCELLED');
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-
 CREATE TABLE IF NOT EXISTS "User" (
   "id" UUID PRIMARY KEY,
   "name" TEXT NOT NULL,
@@ -51,7 +46,6 @@ CREATE TABLE IF NOT EXISTS "Order" (
   "orderNumber" SERIAL NOT NULL UNIQUE,
   "shopId" UUID NOT NULL REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   "orderDate" DATE NOT NULL,
-  "status" "OrderStatus" NOT NULL DEFAULT 'PENDING',
   "notes" TEXT,
   "totalWeightGrams" INTEGER NOT NULL DEFAULT 0,
   "items" JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -59,4 +53,3 @@ CREATE TABLE IF NOT EXISTS "Order" (
   "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS "Order_orderDate_shopId_idx" ON "Order"("orderDate", "shopId");
-CREATE INDEX IF NOT EXISTS "Order_status_orderDate_idx" ON "Order"("status", "orderDate");

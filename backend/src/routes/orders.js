@@ -34,6 +34,13 @@ async function createOrderItems(db, requestedItems, allowInactive) {
     if (itemWeight !== null && (!Number.isSafeInteger(itemWeight) || itemWeight > MAX_DATABASE_INT)) {
       return { error: "Order total weight exceeds the supported range." };
     }
+    const pricePerKgPaise = requestedItem.pricePerKgPaise || 0;
+    const totalAmountPaise = itemWeight === null
+      ? 0
+      : Math.round(itemWeight * pricePerKgPaise / 1000);
+    if (!Number.isSafeInteger(totalAmountPaise)) {
+      return { error: "Order item amount exceeds the supported range." };
+    }
     items.push({
       id: randomUUID(),
       productId: match.product.id,
@@ -43,6 +50,8 @@ async function createOrderItems(db, requestedItems, allowInactive) {
       variantLabel: match.variant.label,
       unit: match.variant.unit,
       quantity: requestedItem.quantity,
+      pricePerKgPaise,
+      totalAmountPaise,
       unitWeightGrams,
       totalWeightGrams: itemWeight,
     });
@@ -110,9 +119,9 @@ router.post("/", async (request, response) => {
     const itemResult = await createOrderItems(client, input.items, false);
     if (itemResult.error) return itemResult;
     const { rows: [inserted] } = await client.query(`INSERT INTO "Order"
-      (id, "shopId", "orderDate", status, notes, items, "totalWeightGrams", "updatedAt")
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, now()) RETURNING id`,
-    [randomUUID(), input.shopId, input.orderDate, input.status || "PENDING", input.notes || null,
+      (id, "shopId", "orderDate", notes, items, "totalWeightGrams", "updatedAt")
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, now()) RETURNING id`,
+    [randomUUID(), input.shopId, input.orderDate, input.notes || null,
       JSON.stringify(itemResult.items), itemResult.totalWeightGrams]);
     return { order: await getOrder(client, inserted.id) };
   });
@@ -134,9 +143,9 @@ router.patch("/:id", async (request, response) => {
     if (!shop || (!shop.isActive && shop.id !== existing.shopId)) return { error: "Choose an active shop." };
     const itemResult = await createOrderItems(client, input.items, true);
     if (itemResult.error) return itemResult;
-    await client.query(`UPDATE "Order" SET "shopId" = $2, "orderDate" = $3, status = $4,
-      notes = $5, items = $6::jsonb, "totalWeightGrams" = $7, "updatedAt" = now() WHERE id = $1`,
-    [id.data, input.shopId, input.orderDate, input.status || existing.status, input.notes || null,
+    await client.query(`UPDATE "Order" SET "shopId" = $2, "orderDate" = $3,
+      notes = $4, items = $5::jsonb, "totalWeightGrams" = $6, "updatedAt" = now() WHERE id = $1`,
+    [id.data, input.shopId, input.orderDate, input.notes || null,
       JSON.stringify(itemResult.items), itemResult.totalWeightGrams]);
     return { order: await getOrder(client, id.data) };
   });

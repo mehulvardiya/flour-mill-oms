@@ -188,6 +188,47 @@ button:disabled {
   box-shadow: 0 0 0 4px rgb(226 142 38 / 13%);
 }
 
+.rate-input-shell {
+  display: flex;
+  min-height: 48px;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #eadbc5;
+  border-radius: 12px;
+  background: #fff;
+  padding: 0 12px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rate-input-shell:focus-within {
+  border-color: #dfa04b;
+  box-shadow: 0 0 0 4px rgb(226 142 38 / 12%);
+}
+
+.rate-input-shell input,
+.rate-input-shell input:focus,
+.rate-input-shell input[aria-invalid="true"],
+.rate-input-shell input[aria-invalid="true"]:focus {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  color: #433325;
+  font-size: 16px;
+  font-weight: 650;
+  outline: none;
+  box-shadow: none;
+}
+
+.rate-input-shell input::placeholder {
+  color: #aaa294;
+  font-size: 13px;
+  font-weight: 450;
+}
+
 .form-field input[aria-invalid="true"],
 .form-field select[aria-invalid="true"],
 .form-field textarea[aria-invalid="true"],

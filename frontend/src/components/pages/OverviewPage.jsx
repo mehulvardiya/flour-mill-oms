@@ -47,7 +47,6 @@ export default function OverviewPage({
   const selectedOrders = rangeIsValid
     ? orders.filter(
         (order) =>
-          order.status !== "Cancelled" &&
           (!dateFrom || order.date >= dateFrom) &&
           (!dateTo || order.date <= dateTo),
       )
@@ -116,8 +115,8 @@ export default function OverviewPage({
         .filter((order) => order.shopId === shop.id)
         .reduce((sum, order) => sum + getOrderTotals(order).weight, 0),
     }))
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, 4);
+    .filter((shop) => shop.orderCount > 0)
+    .sort((a, b) => b.weight - a.weight);
 
   return (
     <>
@@ -230,11 +229,11 @@ export default function OverviewPage({
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
-        <Panel>
+        <Panel className="h-full overflow-hidden">
           <div className="flex items-center justify-between px-4 py-4 sm:px-5">
             <div>
               <h2 className="text-[13px] font-bold text-[#303b32]">Recent orders</h2>
-              <p className="mt-1 text-[10px] text-[#929a93]">Latest shop orders and their status</p>
+              <p className="mt-1 text-[10px] text-[#929a93]">Latest orders with quantities and bill totals</p>
             </div>
             <button onClick={() => onNavigate("orders")} className="flex items-center gap-1 text-[10px] font-semibold text-[#3d7956] hover:underline">
               All orders <ArrowRight size={12} />
@@ -252,15 +251,15 @@ export default function OverviewPage({
           />
         </Panel>
 
-        <Panel className="p-4 sm:p-5">
+        <Panel className="flex h-full min-h-0 flex-col p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-[13px] font-bold text-[#303b32]">Top ordering shops</h2>
-              <p className="mt-1 text-[10px] text-[#929a93]">By quantity in selected dates</p>
+              <p className="mt-1 text-[10px] text-[#929a93]">By weight in selected dates</p>
             </div>
             <Users size={16} className="text-[#929a93]" />
           </div>
-          <div className="mt-4 space-y-3.5">
+          <div className="mt-4 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pr-1">
             {topShops.map((shop, index) => (
               <div key={shop.id} className="flex items-center gap-2.5">
                 <span className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] text-[10px] font-bold ${index === 0 ? "bg-[#edf5ef] text-[#34734e]" : "bg-[#f3f4f2] text-[#798279]"}`}>
@@ -275,7 +274,7 @@ export default function OverviewPage({
             ))}
             {topShops.length === 0 && <p className="py-8 text-center text-xs text-[#929a93]">No shop orders this month.</p>}
           </div>
-          <div className="mt-4 border-t border-[#edf0ec] pt-3">
+          <div className="mt-auto border-t border-[#edf0ec] pt-3">
             <button onClick={() => onNavigate("shops")} className="flex w-full items-center justify-center gap-1 text-[10px] font-semibold text-[#3d7956] hover:underline">
               {isAdmin ? "Manage shops" : "View shops"} <ArrowRight size={12} />
             </button>

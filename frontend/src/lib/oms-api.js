@@ -1,10 +1,3 @@
-const statusLabels = {
-  PENDING: "Pending",
-  CONFIRMED: "Confirmed",
-  FULFILLED: "Fulfilled",
-  CANCELLED: "Cancelled",
-};
-
 function digitsOnly(value) {
   return String(value || "").replace(/\D/g, "");
 }
@@ -72,7 +65,6 @@ export function mapOrder(order) {
     databaseId: order.id,
     shopId: order.shopId,
     date: dateOnly(order.orderDate),
-    status: statusLabels[order.status] || "Pending",
     createdBy: "Order entry",
     notes: order.notes || "",
     items: (Array.isArray(order.items) ? order.items : []).map((item) => ({
@@ -85,6 +77,8 @@ export function mapOrder(order) {
       unit: displayUnit(item.unit),
       weight: Number(item.unitWeightGrams ?? item.weightGrams ?? 0) / 1000,
       quantity: Number(item.quantity),
+      pricePerKgPaise: item.pricePerKgPaise == null ? null : Number(item.pricePerKgPaise),
+      totalAmountPaise: item.totalAmountPaise == null ? null : Number(item.totalAmountPaise),
     })),
   };
 }
@@ -126,10 +120,10 @@ export function orderPayload(order) {
     shopId: order.shopId,
     orderDate: order.date,
     notes: order.notes || "",
-    status: order.status.toUpperCase(),
     items: order.items.map((item) => ({
       variantId: item.variantId,
       quantity: Number(item.quantity),
+      pricePerKgPaise: Math.round(Number(item.pricePerKg || 0) * 100),
     })),
   };
 }
