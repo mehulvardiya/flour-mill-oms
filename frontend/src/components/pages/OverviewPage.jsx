@@ -24,7 +24,6 @@ import {
 import {
   OrderTable,
   Panel,
-  PRODUCT_COLORS,
   SectionHeading,
   StatCard,
 } from "@/components/oms/shared";
@@ -92,21 +91,6 @@ export default function OverviewPage({
     }
   }
 
-  const productQuantities = products
-    .map((product, index) => ({
-      name: product.name,
-      packs: selectedOrders.reduce(
-        (sum, order) =>
-          sum +
-          order.items
-            .filter((item) => item.productId === product.id)
-            .reduce((itemSum, item) => itemSum + Number(item.quantity), 0),
-        0,
-      ),
-      fill: PRODUCT_COLORS[index % PRODUCT_COLORS.length],
-    }))
-    .sort((a, b) => b.packs - a.packs);
-
   const topShops = shops
     .map((shop) => ({
       ...shop,
@@ -170,7 +154,7 @@ export default function OverviewPage({
         />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+      <div className="mt-4 grid gap-4">
         <Panel className="p-4 sm:p-5">
           <div className="flex items-start justify-between">
             <div>
@@ -196,31 +180,6 @@ export default function OverviewPage({
                   {chartData.map((entry, index) => (
                     <Cell key={entry.period} fill={DAY_COLORS[index % DAY_COLORS.length]} />
                   ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-
-        <Panel className="p-4 sm:p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-[13px] font-bold text-[#303b32]">Product movement</h2>
-              <p className="mt-1 text-[10px] text-[#929a93]">Units ordered in selected dates</p>
-            </div>
-            <button onClick={() => onNavigate("products")} className="text-[10px] font-semibold text-[#3d7956] hover:underline">
-              View catalog
-            </button>
-          </div>
-          <div className="mt-3 h-[198px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={productQuantities} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid horizontal={false} stroke="#eef1ed" />
-                <XAxis type="number" hide />
-                <YAxis type="category" dataKey="name" width={68} tickLine={false} axisLine={false} tick={{ fill: "#796957", fontSize: 13 }} />
-                <Tooltip cursor={{ fill: "#fff8ec" }} formatter={(value) => [`${value} packs`, "Ordered"]} contentStyle={{ borderRadius: 12, border: "1px solid #f0dfc7", fontSize: 13 }} />
-                <Bar dataKey="packs" radius={[0, 5, 5, 0]} maxBarSize={19}>
-                  {productQuantities.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

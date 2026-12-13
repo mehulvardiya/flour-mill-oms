@@ -27,6 +27,9 @@ export const productVariantInputSchema = z.object({
 
 export const productInputSchema = z.object({
   name: z.string().trim().min(2).max(120),
+  category: z.string().trim().min(2).max(40),
+  variety: z.string().trim().max(36).default(""),
+  company: z.string().trim().max(36).default(""),
   description: z.string().trim().max(500).optional(),
   isActive: z.boolean().default(true),
   masterBagWeightGrams: z.number().int().positive().max(1_000_000),

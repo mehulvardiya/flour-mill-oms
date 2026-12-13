@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Boxes, CircleHelp, PackagePlus, ShoppingBag } from "lucide-react";
 import { getOrderTotals } from "@/lib/demo-data";
 import {
@@ -21,12 +21,22 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
     const matchesSearch =
       !query ||
       product.name.toLowerCase().includes(query) ||
+      (product.category || "").toLowerCase().includes(query) ||
+      (product.variety || "").toLowerCase().includes(query) ||
+      (product.company || "").toLowerCase().includes(query) ||
       product.variants.some((variant) => variant.label.toLowerCase().includes(query));
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" ? product.active : !product.active);
     return matchesSearch && matchesStatus;
   });
+  const productGroups = filteredProducts.reduce((groups, product) => {
+    const category = product.category?.trim() || product.name.split(" · ")[0] || "Other";
+    const group = groups.find((entry) => entry.category.toLowerCase() === category.toLowerCase());
+    if (group) group.products.push(product);
+    else groups.push({ category, products: [product] });
+    return groups;
+  }, []);
 
   return (
     <>
@@ -98,7 +108,22 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
               </tr>
             </thead>
             <tbody>
-              {filteredProducts.map((product, index) => {
+              {productGroups.map((group) => (
+                <Fragment key={group.category}>
+                  <tr className="border-b border-[#f0e5d6] bg-[#fff9ef]">
+                    <th colSpan={isAdmin ? 6 : 5} className="px-5 py-2 text-left">
+                      <span className="text-[11px] font-bold text-[#a64b16]">{group.category}</span>
+                      <span className="ml-2 text-[9px] font-normal text-[#929a93]">Main category · {group.products.length} {group.products.length === 1 ? "product" : "products"}</span>
+                    </th>
+                  </tr>
+                  {group.products.map((product, index) => {
+                const categoryPrefix = `${product.category || group.category} · `;
+                const productDetails = [product.variety, product.company].filter((value) =>
+                  value?.trim() &&
+                  value.trim().toLowerCase() !== group.category.toLowerCase() &&
+                  !["local / unbranded", "unbranded"].includes(value.trim().toLowerCase()),
+                ).join(" · ");
+                const detailName = productDetails || (product.name.toLowerCase().startsWith(categoryPrefix.toLowerCase()) ? product.name.slice(categoryPrefix.length) : product.name);
                 const quantity = orders.reduce(
                   (sum, order) =>
                     sum +
@@ -115,10 +140,10 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
                           className="flex size-9 items-center justify-center rounded-[11px] text-[11px] font-bold text-white"
                           style={{ backgroundColor: PRODUCT_COLORS[index % PRODUCT_COLORS.length] }}
                         >
-                          {product.name.slice(0, 1)}
+                          {(product.variety || group.category).slice(0, 1)}
                         </span>
                         <div>
-                          <p className="text-[11px] font-semibold text-[#39443b]">{product.name}</p>
+                          <p className="text-[11px] font-semibold text-[#39443b]">{detailName}</p>
                           <p className="mt-1 text-[9px] text-[#98a098]">Product · {product.variants.length} options</p>
                         </div>
                       </div>
@@ -146,7 +171,9 @@ export default function ProductsPage({ products, orders, isAdmin, onAdd, onToggl
                     )}
                   </tr>
                 );
-              })}
+                  })}
+                </Fragment>
+              ))}
             </tbody>
           </table>
           {filteredProducts.length === 0 && (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -23,6 +23,72 @@ import {
 
 const DAILY_COLORS = ["#f4b942", "#f28c28", "#e85d24", "#d9485f", "#7856d8", "#18a999", "#e9a323"];
 
+function SearchableReportFilter({ value, groups, onChange, placeholder, label }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const listId = useId();
+  const selectedOption = groups.flatMap((group) => group.options).find((option) => option.value === value);
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+        options: group.options.filter((option) =>
+          option.label.toLowerCase().includes(search.trim().toLowerCase()) ||
+          (group.searchGroup !== false && group.label.toLowerCase().includes(search.trim().toLowerCase())),
+        ),
+    }))
+    .filter((group) => group.options.length > 0);
+
+  return (
+    <div className="relative">
+      <input
+        type="text"
+        role="combobox"
+        aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        autoComplete="off"
+        value={isOpen ? search : selectedOption?.label || ""}
+        placeholder={placeholder}
+        onFocus={() => { setSearch(""); setIsOpen(true); }}
+        onBlur={() => window.setTimeout(() => setIsOpen(false), 120)}
+        onChange={(event) => { setSearch(event.target.value); setIsOpen(true); onChange(""); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { setIsOpen(false); setSearch(""); }
+          if (event.key === "Enter" && visibleGroups[0]?.options[0]) {
+            event.preventDefault();
+            onChange(visibleGroups[0].options[0].value);
+            setSearch("");
+            setIsOpen(false);
+          }
+        }}
+      />
+      {isOpen && (
+        <div id={listId} role="listbox" className="absolute left-0 right-0 top-[calc(100%+5px)] z-40 max-h-64 overflow-y-auto rounded-xl border border-[#eadbc5] bg-white p-1.5 shadow-[0_14px_32px_rgba(45,39,28,0.18)]">
+          {visibleGroups.length ? visibleGroups.map((group) => (
+            <div key={group.label}>
+              <p className="sticky top-0 z-[1] bg-[#fff9ef] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#a6531c]">{group.label}</p>
+              {group.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { onChange(option.value); setSearch(""); setIsOpen(false); }}
+                  className={`block w-full rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-[#fff3df] ${option.value === value ? "bg-[#fff3df] font-semibold text-[#9d4b16]" : "text-[#39443b]"}`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )) : <p className="px-3 py-4 text-center text-xs text-[#929a93]">No matches found.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function sumItems(items) {
   return items.reduce(
     (total, item) => ({
@@ -38,6 +104,28 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
   const [shopFilter, setShopFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const shopFilterGroups = [{
+    label: "Shops",
+    searchGroup: false,
+    options: [
+      { value: "all", label: "All shops" },
+      ...shops.map((shop) => ({ value: shop.id, label: shop.name })),
+    ],
+  }];
+  const productGroups = products.reduce((groups, product) => {
+    const category = product.category?.trim() || product.name.split(" · ")[0] || "Other";
+    let group = groups.find((entry) => entry.label.toLowerCase() === category.toLowerCase());
+    if (!group) {
+      group = { label: category, options: [] };
+      groups.push(group);
+    }
+    const prefix = `${category} · `;
+    const optionName = product.name.toLowerCase().startsWith(prefix.toLowerCase())
+      ? product.name.slice(prefix.length)
+      : product.name;
+    group.options.push({ value: product.id, label: optionName });
+    return groups;
+  }, [{ label: "Filter", options: [{ value: "all", label: "All products" }] }]);
 
   const reportOrders = orders.filter((order) => {
     if (!order.date.startsWith(month)) return false;
@@ -153,20 +241,14 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
             <span>Month</span>
             <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
           </label>
-          <label className="filter-field">
+          <div className="filter-field">
             <span>Shop</span>
-            <select value={shopFilter} onChange={(event) => setShopFilter(event.target.value)}>
-              <option value="all">All shops</option>
-              {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
-            </select>
-          </label>
-          <label className="filter-field">
+            <SearchableReportFilter value={shopFilter} groups={shopFilterGroups} onChange={setShopFilter} placeholder="Search shops..." label="Search report shops" />
+          </div>
+          <div className="filter-field">
             <span>Product</span>
-            <select value={productFilter} onChange={(event) => setProductFilter(event.target.value)}>
-              <option value="all">All products</option>
-              {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-            </select>
-          </label>
+            <SearchableReportFilter value={productFilter} groups={productGroups} onChange={setProductFilter} placeholder="Search products..." label="Search report products" />
+          </div>
         </div>
         <div className="mt-3 grid min-w-0 gap-2 lg:grid-cols-[minmax(18rem,1fr)_auto]">
           <label className="filter-control h-12 w-full min-w-0">

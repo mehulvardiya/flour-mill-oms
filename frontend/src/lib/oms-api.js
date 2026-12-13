@@ -45,6 +45,9 @@ export function mapProduct(product) {
   return {
     id: product.id,
     name: product.name,
+    category: product.category || "Other",
+    variety: product.variety || product.name,
+    company: product.company || "Local / unbranded",
     color: "green",
     active: product.isActive,
     masterBagWeightGrams: Number(product.masterBagWeightGrams || 30_000),

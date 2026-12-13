@@ -32,10 +32,10 @@ router.post("/", async (request, response) => {
   const input = result.data;
   const variants = input.variants.map((variant) => ({ id: randomUUID(), ...variant }));
   const { rows: [product] } = await query(`INSERT INTO "Product"
-    (id, name, description, "isActive", "masterBagWeightGrams", variants, "updatedAt")
-    VALUES ($1, $2, $3, $4, $5, $6::jsonb, now()) RETURNING *`,
-  [randomUUID(), input.name, input.description ?? null, input.isActive,
-    input.masterBagWeightGrams, JSON.stringify(variants)]);
+    (id, name, "category", "variety", company, description, "isActive", "masterBagWeightGrams", variants, "updatedAt")
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, now()) RETURNING *`,
+  [randomUUID(), input.name, input.category, input.variety, input.company, input.description ?? null,
+    input.isActive, input.masterBagWeightGrams, JSON.stringify(variants)]);
 
   return response.status(201).json({ data: product });
 });

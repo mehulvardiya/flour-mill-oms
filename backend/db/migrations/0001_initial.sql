@@ -32,6 +32,9 @@ CREATE INDEX IF NOT EXISTS "Shop_isActive_idx" ON "Shop"("isActive");
 CREATE TABLE IF NOT EXISTS "Product" (
   "id" UUID PRIMARY KEY,
   "name" TEXT NOT NULL UNIQUE,
+  "category" TEXT NOT NULL DEFAULT 'Other',
+  "variety" TEXT NOT NULL DEFAULT '',
+  "company" TEXT NOT NULL DEFAULT '',
   "description" TEXT,
   "isActive" BOOLEAN NOT NULL DEFAULT true,
   "masterBagWeightGrams" INTEGER NOT NULL DEFAULT 30000,

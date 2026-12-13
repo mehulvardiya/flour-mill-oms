@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import {
   BarChart3,
   Boxes,
@@ -72,6 +72,73 @@ function isValidDate(value) {
 function FieldError({ id, children }) {
   if (!children) return null;
   return <p id={id} role="alert" className="mt-1 text-[11px] font-medium text-[#ad3e45]">{children}</p>;
+}
+
+function SearchableSelect({ value, groups, onChange, placeholder, ariaLabel, invalid = false }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const listId = useId();
+  const selectedOption = groups.flatMap((group) => group.options).find((option) => option.value === value);
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      options: group.options.filter((option) =>
+        `${group.label} ${option.label}`.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+    }))
+    .filter((group) => group.options.length > 0);
+
+  return (
+    <div className="relative min-w-0">
+      <input
+        type="text"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-autocomplete="list"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        aria-invalid={invalid}
+        value={isOpen ? search : selectedOption?.label || ""}
+        placeholder={placeholder}
+        autoComplete="off"
+        onFocus={() => { setSearch(""); setIsOpen(true); }}
+        onBlur={() => window.setTimeout(() => setIsOpen(false), 120)}
+        onChange={(event) => { setSearch(event.target.value); setIsOpen(true); onChange(""); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { setIsOpen(false); setSearch(""); }
+          if (event.key === "Enter" && visibleGroups[0]?.options[0]) {
+            event.preventDefault();
+            onChange(visibleGroups[0].options[0].value);
+            setSearch("");
+            setIsOpen(false);
+          }
+        }}
+        className={`form-control min-w-0 w-full ${invalid ? "border-[#d56b6b] ring-2 ring-[#f8e1e1]" : ""}`}
+      />
+      {isOpen && (
+        <div id={listId} role="listbox" className="absolute left-0 right-0 top-[calc(100%+5px)] z-40 max-h-64 overflow-y-auto rounded-xl border border-[#eadbc5] bg-white p-1.5 shadow-[0_14px_32px_rgba(45,39,28,0.18)]">
+          {visibleGroups.length ? visibleGroups.map((group) => (
+            <div key={group.label}>
+              <p className="sticky top-0 z-[1] bg-[#fff9ef] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#a6531c]">{group.label}</p>
+              {group.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { onChange(option.value); setSearch(""); setIsOpen(false); }}
+                  className={`block w-full rounded-lg px-2.5 py-2 text-left text-xs transition hover:bg-[#fff3df] ${option.value === value ? "bg-[#fff3df] font-semibold text-[#9d4b16]" : "text-[#39443b]"}`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )) : <p className="px-3 py-4 text-center text-xs text-[#929a93]">No matches found.</p>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Sidebar({ activePage, onNavigate, mobileOpen, setMobileOpen, isAdmin }) {
@@ -399,9 +466,33 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
       .map((variant) => ({
         ...variant,
         productName: product.name,
+        productCategory: product.category?.trim() || product.name.split(" · ")[0],
+        productOptionName: product.name.toLowerCase().startsWith(`${product.category?.trim() || product.name.split(" · ")[0]} · `.toLowerCase())
+          ? product.name.slice((product.category?.trim() || product.name.split(" · ")[0]).length + 3)
+          : product.name,
         masterBagWeightGrams: product.masterBagWeightGrams,
       })),
   );
+  const variantGroups = variants.reduce((groups, variant) => {
+    const category = variant.productCategory || "Other";
+    const group = groups.find((entry) => entry.category.toLowerCase() === category.toLowerCase());
+    if (group) group.variants.push(variant);
+    else groups.push({ category, variants: [variant] });
+    return groups;
+  }, []);
+  const shopOptions = [{
+    label: "Shops",
+    options: shops
+      .filter((shop) => shop.active || shop.id === shopId)
+      .map((shop) => ({ value: shop.id, label: shop.name })),
+  }];
+  const productOptions = variantGroups.map((group) => ({
+    label: group.category,
+    options: group.variants.map((variant) => ({
+      value: variant.id,
+      label: `${variant.productOptionName} · ${variant.label}`,
+    })),
+  }));
   const billTotalPaise = items.reduce((sum, item) => {
     const variant = variants.find((entry) => entry.id === item.variantId);
     const normalizedItem = roundKgItemUpToWholePackages(item, variant);
@@ -584,12 +675,14 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="form-field">
               <span>Shop <span className="text-[#b3462d]">*</span></span>
-              <select aria-invalid={Boolean(errors.shopId)} aria-describedby={errors.shopId ? "order-shop-error" : undefined} value={shopId} onChange={(event) => { setShopId(event.target.value); setErrors((current) => ({ ...current, shopId: "" })); }} required>
-                <option value="">Select a shop</option>
-                {shops.filter((shop) => shop.active || shop.id === shopId).map((shop) => (
-                  <option key={shop.id} value={shop.id}>{shop.name}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={shopId}
+                groups={shopOptions}
+                placeholder="Search or select a shop"
+                ariaLabel="Search shops"
+                invalid={Boolean(errors.shopId)}
+                onChange={(value) => { setShopId(value); setErrors((current) => ({ ...current, shopId: "" })); }}
+              />
               <FieldError id="order-shop-error">{errors.shopId}</FieldError>
             </label>
             <label className="form-field">
@@ -637,14 +730,14 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
                       <span className="text-[9px] font-medium text-[#a49a8b]">Rate and quantity</span>
                     </div>
                     <div className="grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
-                      <select aria-label={`Product and package ${index + 1}`} aria-invalid={Boolean(errors.items)} value={item.variantId} onChange={(event) => updateVariant(index, event.target.value)} required className="form-control min-w-0">
-                        <option value="">Select product / package</option>
-                        {variants.map((variant) => (
-                          <option key={variant.id} value={variant.id}>
-                            {variant.productName} · {variant.label}
-                          </option>
-                        ))}
-                      </select>
+                      <SearchableSelect
+                        value={item.variantId}
+                        groups={productOptions}
+                        placeholder="Search product / package"
+                        ariaLabel={`Search product and package ${index + 1}`}
+                        invalid={Boolean(errors.items)}
+                        onChange={(value) => updateVariant(index, value)}
+                      />
                       <select
                         aria-label={`Entry mode for item ${index + 1}`}
                         value={item.inputMode}
@@ -803,14 +896,14 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
   const [form, setForm] = useState(
     isShop
       ? { name: "", owner: "", phone: "", address: "" }
-      : { name: "", masterBagWeightKg: "30", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
+      : { category: "", variety: "", company: "", masterBagWeightKg: "30", variants: [{ weight: "", weightUnit: "KG", unit: "Packet" }] },
   );
   const [errors, setErrors] = useState({});
 
   function update(field, value) {
     setForm((current) => {
       const next = { ...current, [field]: value };
-      if (!isShop && field === "name" && /suji|semolina/i.test(value) && current.masterBagWeightKg === "30") {
+      if (!isShop && ["category", "variety"].includes(field) && /suji|semolina/i.test(`${field === "category" ? value : current.category} ${field === "variety" ? value : current.variety}`) && current.masterBagWeightKg === "30") {
         next.masterBagWeightKg = "20";
       }
       return next;
@@ -851,11 +944,16 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
         nextErrors.address = "Address must be between 5 and 200 characters.";
       }
     } else {
-      const name = form.name.trim();
-      if (name.length < 2 || name.length > 60) {
-        nextErrors.name = "Product name must be between 2 and 60 characters.";
-      } else if (products.some((product) => product.name.trim().toLowerCase() === name.toLowerCase())) {
-        nextErrors.name = "A product with this name already exists.";
+      for (const field of ["category", "variety", "company"]) {
+        const value = form[field].trim();
+        const minimumLength = field === "category" ? 2 : 0;
+        if (value.length < minimumLength || value.length > 36) {
+          nextErrors[field] = `${field === "category" ? "Main category" : field === "variety" ? "Variety" : "Company / brand"} ${field === "category" ? "is required and " : ""}must be no more than 36 characters.`;
+        }
+      }
+      const name = [form.category, form.variety, form.company].map((value) => value.trim()).filter(Boolean).join(" · ");
+      if (!Object.keys(nextErrors).some((field) => ["category", "variety", "company"].includes(field)) && products.some((product) => product.name.trim().toLowerCase() === name.toLowerCase())) {
+        nextErrors.company = "This category, variety, and company already exist in the catalog.";
       }
       const masterBagWeightKg = Number(form.masterBagWeightKg);
       if (
@@ -915,15 +1013,15 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <form noValidate onSubmit={submit} className="w-full max-w-[480px] rounded-t-[20px] bg-white p-5 shadow-2xl sm:rounded-[20px] sm:p-6">
-        <div className="mb-5 flex items-start justify-between">
+      <form noValidate onSubmit={submit} className="flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[20px] bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-[20px]">
+        <div className="flex shrink-0 items-start justify-between border-b border-[#f0e7db] px-5 py-4 sm:px-6">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#42805b]">Add to Purvik Gold</p>
             <h2 className="mt-1 text-lg font-bold text-[#263129]">{isShop ? "Add a shop" : "Add a product"}</h2>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-[#7b857c] hover:bg-[#f4f6f3]"><X size={18} /></button>
         </div>
-        <div className="space-y-3.5">
+        <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-color:#d8c6ae_transparent] [scrollbar-width:thin] sm:px-6">
           {isShop ? (
             <>
                 <label className="form-field"><span>Shop name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "shop-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={80} required placeholder="e.g. Shree Ram Stores" /><FieldError id="shop-name-error">{errors.name}</FieldError></label>
@@ -933,7 +1031,12 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
             </>
           ) : (
             <>
-                <label className="form-field"><span>Product name <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "product-name-error" : undefined} value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={60} required placeholder="e.g. Besan" /><FieldError id="product-name-error">{errors.name}</FieldError></label>
+                <label className="form-field"><span>Main category <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? "product-category-error" : undefined} value={form.category} onChange={(event) => update("category", event.target.value)} minLength={2} maxLength={36} required placeholder="e.g. Daal" /><FieldError id="product-category-error">{errors.category}</FieldError></label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="form-field"><span>Variety <span className="text-[#7b857c]">(optional)</span></span><input aria-invalid={Boolean(errors.variety)} aria-describedby={errors.variety ? "product-variety-error" : undefined} value={form.variety} onChange={(event) => update("variety", event.target.value)} maxLength={36} placeholder="e.g. Toor" /><FieldError id="product-variety-error">{errors.variety}</FieldError></label>
+                  <label className="form-field"><span>Company / brand <span className="text-[#7b857c]">(optional)</span></span><input aria-invalid={Boolean(errors.company)} aria-describedby={errors.company ? "product-company-error" : undefined} value={form.company} onChange={(event) => update("company", event.target.value)} maxLength={36} placeholder="e.g. Tata / Local" /><FieldError id="product-company-error">{errors.company}</FieldError></label>
+                </div>
+                <p className="-mt-1 text-[10px] leading-4 text-[#89928a]">Example: Daal → Toor → Company name. Add each company’s variety as a separate catalog item.</p>
               <label className="form-field">
                 <span>Master bag max weight (kg) <span className="text-[#b3462d]">*</span></span>
                 <input
@@ -958,7 +1061,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
                       ...current,
                       variants: [...current.variants, { weight: "", weightUnit: "KG", unit: "Packet" }],
                     }))}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#32744d] hover:text-[#20583b]"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#32744d] hover:bg-[#f2f7f2] hover:text-[#20583b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d99a54]"
                   >
                     <Plus size={13} />Add option
                   </button>
@@ -1027,7 +1130,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
             </>
           )}
         </div>
-        <div className="mt-5 flex justify-end gap-2 border-t border-[#edf0ec] pt-4">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-[#edf0ec] bg-white px-5 py-4 sm:px-6">
           <button type="button" className="button-secondary" onClick={onClose} disabled={isSaving}>Cancel</button>
           <button type="submit" className="button-primary" disabled={isSaving}>
             <Plus size={15} />{isSaving ? "Saving…" : `Add ${isShop ? "shop" : "product"}`}
@@ -1153,7 +1256,10 @@ export default function Home() {
       const saved = await omsRequest("products", {
         method: "POST",
         body: {
-          name: form.name.trim(),
+          name: [form.category.trim(), form.variety.trim(), form.company.trim()].filter(Boolean).join(" · "),
+          category: form.category.trim(),
+          variety: form.variety.trim(),
+          company: form.company.trim(),
           isActive: true,
           masterBagWeightGrams: Math.round(Number(form.masterBagWeightKg) * 1000),
           variants: form.variants.map((variant) => {
