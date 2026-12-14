@@ -299,8 +299,8 @@ export default function ReportsPage({ orders, shops, products, isAdmin }) {
           <h2 className="text-[13px] font-bold text-[#303b32]">Product-wise quantity</h2>
           <p className="mt-1 text-[10px] text-[#929a93]">Breakdown for selected filters</p>
           {productRows.length > 0 ? (
-            <div className="mt-2 flex items-center gap-1">
-              <div className="h-[190px] w-[48%]">
+            <div className="mt-2 flex flex-col items-center gap-2 min-[420px]:flex-row min-[420px]:gap-1">
+              <div className="h-[190px] w-full min-[420px]:w-[48%]">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={productRows} dataKey="weight" nameKey="name" innerRadius={45} outerRadius={72} paddingAngle={3}>

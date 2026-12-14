@@ -74,7 +74,7 @@ function FieldError({ id, children }) {
   return <p id={id} role="alert" className="mt-1 text-[11px] font-medium text-[#ad3e45]">{children}</p>;
 }
 
-function SearchableSelect({ value, groups, onChange, placeholder, ariaLabel, invalid = false }) {
+function SearchableSelect({ value, groups, onChange, placeholder, ariaLabel, invalid = false, className = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const listId = useId();
@@ -89,7 +89,7 @@ function SearchableSelect({ value, groups, onChange, placeholder, ariaLabel, inv
     .filter((group) => group.options.length > 0);
 
   return (
-    <div className="relative min-w-0">
+    <div className={`relative min-w-0 ${className}`}>
       <input
         type="text"
         role="combobox"
@@ -659,7 +659,7 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[94vh] w-full max-w-[650px] overflow-y-auto rounded-t-[20px] bg-white shadow-2xl sm:rounded-[20px]">
+      <div className="max-h-[94dvh] w-full max-w-[650px] overflow-y-auto rounded-t-[20px] bg-white shadow-2xl sm:max-h-[94vh] sm:rounded-[20px]">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#edf0ec] bg-white px-5 py-4 sm:px-6">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#42805b]">
@@ -699,7 +699,7 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
                 <Plus size={13} strokeWidth={2.2} />Add product
               </button>
             </div>
-            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 text-[10px] font-medium text-[#69756b] sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
+            <div className="mb-1 hidden grid-cols-[minmax(0,1fr)_72px_88px_34px] gap-2 text-[10px] font-medium text-[#69756b] sm:grid sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
               <span>Product / package <span className="text-[#b3462d]">*</span></span>
               <span>Mode <span className="text-[#b3462d]">*</span></span>
               <span>Value <span className="text-[#b3462d]">*</span></span>
@@ -729,13 +729,14 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
                       </span>
                       <span className="text-[9px] font-medium text-[#a49a8b]">Rate and quantity</span>
                     </div>
-                    <div className="grid grid-cols-[minmax(0,1fr)_62px_70px_30px] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_88px_34px]">
                       <SearchableSelect
                         value={item.variantId}
                         groups={productOptions}
                         placeholder="Search product / package"
                         ariaLabel={`Search product and package ${index + 1}`}
                         invalid={Boolean(errors.items)}
+                        className="col-span-3 sm:col-span-1"
                         onChange={(value) => updateVariant(index, value)}
                       />
                       <select
@@ -784,7 +785,7 @@ function OrderDialog({ order, shops, products, initialDate, onClose, onSave }) {
                     )}
                     {Number(selectedVariant?.weight) > 0 && (
                       <>
-                        <div className="mt-2 grid grid-cols-3 gap-1.5 pl-1">
+                        <div className="mt-2 grid grid-cols-1 gap-1.5 pl-1 min-[360px]:grid-cols-3">
                           <div className="min-w-0 rounded-[10px] border border-[#f1dfc5] bg-[#fff6e7] px-2 py-1.5">
                             <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-[#9a7b59]">Qty</p>
                             <p className="mt-0.5 break-words text-[10px] font-bold leading-3 text-[#503a25]">
@@ -1032,7 +1033,7 @@ function SimpleDialog({ type, shops, products, onClose, onSave }) {
           ) : (
             <>
                 <label className="form-field"><span>Main category <span className="text-[#b3462d]">*</span></span><input aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? "product-category-error" : undefined} value={form.category} onChange={(event) => update("category", event.target.value)} minLength={2} maxLength={36} required placeholder="e.g. Daal" /><FieldError id="product-category-error">{errors.category}</FieldError></label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                   <label className="form-field"><span>Variety <span className="text-[#7b857c]">(optional)</span></span><input aria-invalid={Boolean(errors.variety)} aria-describedby={errors.variety ? "product-variety-error" : undefined} value={form.variety} onChange={(event) => update("variety", event.target.value)} maxLength={36} placeholder="e.g. Toor" /><FieldError id="product-variety-error">{errors.variety}</FieldError></label>
                   <label className="form-field"><span>Company / brand <span className="text-[#7b857c]">(optional)</span></span><input aria-invalid={Boolean(errors.company)} aria-describedby={errors.company ? "product-company-error" : undefined} value={form.company} onChange={(event) => update("company", event.target.value)} maxLength={36} placeholder="e.g. Tata / Local" /><FieldError id="product-company-error">{errors.company}</FieldError></label>
                 </div>
@@ -1411,7 +1412,7 @@ export default function Home() {
           onNewOrder={openOrderEntry}
           onMenu={() => setMobileOpen(true)}
         />
-        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-7 sm:py-7 lg:px-9">
+        <div className="mx-auto min-w-0 max-w-[1440px] px-3 py-5 sm:px-7 sm:py-7 lg:px-9">
           {demo.connection === "error" && (
             <div role="alert" className="mb-4 flex flex-col gap-3 rounded-xl border border-[#efcaca] bg-[#fff4f3] px-4 py-3 text-xs text-[#8f3535] sm:flex-row sm:items-center sm:justify-between">
               <span>Database connection failed: {demo.connectionError}</span>
